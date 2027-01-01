@@ -25,9 +25,11 @@ export async function POST(request: Request) {
     // 2. Obtener parámetros
     const { periodoMes, periodoAnio, fechaVencimiento, forceOverride = false } = await request.json();
 
-    // 2.0 Cargar configuración del consorcio (mora, vencimiento, etc.)
+    // 2.0 Cargar configuración del consorcio (mora, comisión MP, vencimiento, etc.)
     const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
-    const tasaMora = config?.tasaInteresMora != null ? Number(config.tasaInteresMora) / 100 : 0.07;
+    const tasaMoraPorc = config?.tasaInteresMora != null ? Number(config.tasaInteresMora) : 7;
+    const tasaMora = tasaMoraPorc / 100;
+    const tasaMp = config?.comisionPasarelaMp != null ? Number(config.comisionPasarelaMp) / 100 : 0.006;
 
     // 2.0.1 Resolver fecha de vencimiento a mes vencido según configuración si no fue provista manualmente
     let fechaVencFinal = fechaVencimiento;
@@ -77,13 +79,27 @@ export async function POST(request: Request) {
     }
 
     // 3. Consultar datos de la Base de Datos
+    const mesNum = Number(periodoMes);
+    const anioNum = Number(periodoAnio);
     const unidades = await prisma.unidad.findMany();
     
     // Gastos del período indicado
-    const startDate = new Date(periodoAnio, periodoMes - 1, 1);
-    const endDate = new Date(periodoAnio, periodoMes, 0, 23, 59, 59);
-    
-    const gastos = await prisma.gasto.findMany({
+    const startDate = new Date(anioNum, mesNum - 1, 1);
+    const endDate = new Date(anioNum, mesNum, 0, 23, 59, 59);
+    const fechaCierrePeriodoUtc = new Date(Date.UTC(anioNum, mesNum, 0, 12, 0, 0));
+
+    // 3.1 Generar o actualizar automáticamente el gasto ordinario "Impuestos MP" (0,6% sobre cobros aprobados del período)
+    const pagosDelPeriodo = await prisma.pagoVecino.findMany({
+      where: {
+        periodoMes: mesNum,
+        periodoAnio: anioNum,
+        estado: 'aprobado',
+      },
+    });
+    const totalCobradoPeriodo = pagosDelPeriodo.reduce((acc, p) => acc + Number(p.monto), 0);
+    const totalRetencionMp = Math.round(totalCobradoPeriodo * tasaMp * 100) / 100;
+
+    let gastos = await prisma.gasto.findMany({
       where: {
         fechaGasto: {
           gte: startDate,
@@ -92,11 +108,53 @@ export async function POST(request: Request) {
       },
     });
 
+    const gastoMpExistente = gastos.find((g) => {
+      const con = (g.concepto || '').trim().toUpperCase();
+      return con === 'IMPUESTOS MP' || con.includes('IMPUESTOS MP') || con.includes('IMPUESTO MP');
+    });
+
+    if (totalRetencionMp > 0) {
+      if (gastoMpExistente) {
+        await prisma.gasto.update({
+          where: { id: gastoMpExistente.id },
+          data: {
+            monto: totalRetencionMp,
+            categoria: 'ordinario',
+            periodoMes: mesNum,
+            periodoAnio: anioNum,
+          },
+        });
+      } else {
+        await prisma.gasto.create({
+          data: {
+            concepto: 'Impuestos MP',
+            monto: totalRetencionMp,
+            categoria: 'ordinario',
+            periodoMes: mesNum,
+            periodoAnio: anioNum,
+            fechaGasto: fechaCierrePeriodoUtc,
+          },
+        });
+      }
+      // Recargar gastos con Impuestos MP actualizado para que entre en el prorrateo y en Estado de Caja
+      gastos = await prisma.gasto.findMany({
+        where: {
+          fechaGasto: {
+            gte: startDate,
+            lte: endDate,
+          },
+        },
+      });
+    } else if (gastoMpExistente) {
+      await prisma.gasto.delete({ where: { id: gastoMpExistente.id } });
+      gastos = gastos.filter((g) => g.id !== gastoMpExistente.id);
+    }
+
     // Cargos del período según periodoMes y periodoAnio
     const cargos = await prisma.cargoParticular.findMany({
       where: {
-        periodoMes: Number(periodoMes),
-        periodoAnio: Number(periodoAnio),
+        periodoMes: mesNum,
+        periodoAnio: anioNum,
       },
     });
 
@@ -109,19 +167,23 @@ export async function POST(request: Request) {
       return !esAjusteCaja && Number(g.monto) > 0;
     });
 
-    const totalGastosOrdinarios = gastosProrrateables
-      .filter((g) => {
-        const con = (g.concepto || '').toUpperCase();
-        return g.categoria === "ordinario" && !con.includes('FONDO') && !con.includes('RESERVA');
-      })
-      .reduce((acc, g) => acc + Number(g.monto), 0);
+    const totalGastosOrdinarios = Math.round(
+      gastosProrrateables
+        .filter((g) => {
+          const con = (g.concepto || '').toUpperCase();
+          return g.categoria === "ordinario" && !con.includes('FONDO') && !con.includes('RESERVA');
+        })
+        .reduce((acc, g) => acc + Number(g.monto), 0) * 100
+    ) / 100;
 
-    const totalGastosExtraordinarios = gastosProrrateables
-      .filter((g) => {
-        const con = (g.concepto || '').toUpperCase();
-        return g.categoria === "extraordinario" || g.categoria === "fondo_comun" || con.includes('FONDO') || con.includes('RESERVA');
-      })
-      .reduce((acc, g) => acc + Number(g.monto), 0);
+    const totalGastosExtraordinarios = Math.round(
+      gastosProrrateables
+        .filter((g) => {
+          const con = (g.concepto || '').toUpperCase();
+          return g.categoria === "extraordinario" || g.categoria === "fondo_comun" || con.includes('FONDO') || con.includes('RESERVA');
+        })
+        .reduce((acc, g) => acc + Number(g.monto), 0) * 100
+    ) / 100;
 
 
     // Cargos de Fondo de Reserva (se liquidan como extraordinarias)
@@ -138,7 +200,7 @@ export async function POST(request: Request) {
     });
     const totalCuotasExtra = cuotasExtra.reduce((acc, c) => acc + Number(c.monto), 0);
 
-    // Cargos particulares individuales (multas, etc.)
+    // Cargos particulares individuales (multas, moras, descuentos, etc.)
     const cargosIndividuales = cargos.filter(c => {
       const con = (c.concepto || '').toUpperCase();
       return !con.includes('CUOTA') && !con.includes('FONDO') && !con.includes('RESERVA');
@@ -150,27 +212,29 @@ export async function POST(request: Request) {
     const periodoFinalizado = await prisma.periodoFinalizado.upsert({
       where: {
         uq_periodo_cierre: {
-          periodoMes: Number(periodoMes),
-          periodoAnio: Number(periodoAnio),
+          periodoMes: mesNum,
+          periodoAnio: anioNum,
         },
       },
       update: {
         totalOrdinarias: totalGastosOrdinarios,
         totalExtraordinarias: totalGastosExtraordinarios + totalCargosFondoReserva + totalCuotasExtra,
         totalFondoReserva: totalCargosFondoReserva,
+        totalRetencionMp: totalRetencionMp,
       },
       create: {
-        periodoMes: Number(periodoMes),
-        periodoAnio: Number(periodoAnio),
+        periodoMes: mesNum,
+        periodoAnio: anioNum,
         totalOrdinarias: totalGastosOrdinarios,
         totalExtraordinarias: totalGastosExtraordinarios + totalCargosFondoReserva + totalCuotasExtra,
         totalFondoReserva: totalCargosFondoReserva,
+        totalRetencionMp: totalRetencionMp,
         estado: 'abierto',
       },
     });
 
-    // 6. Generar lote de expensas con cálculo automático de mora previa (7%)
-    // Consistente con generarLiquidacionConsolidada (incluye gastos y cargos de períodos anteriores)
+    // 6. Generar lote de expensas + cargos automáticos de mora (7%) en cargos_particulares
+    // Así la Planilla de Distribución (liquidaciones.ts) y Expensas coinciden al centavo.
     const gastosPrevios = await prisma.gasto.findMany({
       where: {
         fechaGasto: { lt: startDate },
@@ -183,6 +247,9 @@ export async function POST(request: Request) {
       })
       .reduce((acc, g) => acc + Number(g.monto), 0);
 
+    const conceptoMoraAuto = `Interés por mora ${tasaMoraPorc}% sobre saldo impago`;
+    let morasGeneradas = 0;
+
     for (const u of unidades) {
       const coef = Number(u.coeficienteProrrateo);
       const cargoFondoUf = cargosFondoReserva
@@ -193,13 +260,10 @@ export async function POST(request: Request) {
         .filter((c: any) => c.unidadId === u.id)
         .reduce((acc: number, c: any) => acc + Number(c.monto), 0);
 
-      const cargoIndivUf = cargosIndividuales
-        .filter((c: any) => c.unidadId === u.id)
-        .reduce((acc: number, c: any) => acc + Number(c.monto), 0);
+      const cargosUnidadIndiv = cargosIndividuales.filter((c: any) => c.unidadId === u.id);
 
       const montoUfOrd = Math.round(((totalProrratearOrdinario * coef) / 100) * 100) / 100;
       const montoUfExt = Math.round((((totalGastosExtraordinarios * coef) / 100) + cargoFondoUf + cuotaExtraUf) * 100) / 100;
-      const montoUfCargos = Math.round(cargoIndivUf * 100) / 100;
 
       // Regla de Negocio: Recargo por mora sobre saldos deudores vencidos de períodos anteriores
       // deuda_anterior_real = saldoAnteriorInicial + gastosPreviosProrrateados + cargosPrevios - pagosPreviosYMes
@@ -209,8 +273,8 @@ export async function POST(request: Request) {
             unidadId: u.id,
             estado: 'aprobado',
             OR: [
-              { periodoAnio: { lt: Number(periodoAnio) } },
-              { periodoAnio: Number(periodoAnio), periodoMes: { lte: Number(periodoMes) } },
+              { periodoAnio: { lt: anioNum } },
+              { periodoAnio: anioNum, periodoMes: { lte: mesNum } },
             ],
           },
           _sum: { monto: true },
@@ -219,8 +283,8 @@ export async function POST(request: Request) {
           where: {
             unidadId: u.id,
             OR: [
-              { periodoAnio: { lt: Number(periodoAnio) } },
-              { periodoAnio: Number(periodoAnio), periodoMes: { lt: Number(periodoMes) } },
+              { periodoAnio: { lt: anioNum } },
+              { periodoAnio: anioNum, periodoMes: { lt: mesNum } },
             ],
           },
           _sum: { monto: true },
@@ -235,23 +299,57 @@ export async function POST(request: Request) {
       const pagosAprobados = Number(pagosHistoricos._sum.monto || 0);
       const subtotalDeuda = Math.round((deudaPreviaAcumulada - pagosAprobados) * 100) / 100;
 
-      const yaTieneCargoMora = cargosIndividuales.some(
-        (c: any) => c.unidadId === u.id && (c.concepto || '').toUpperCase().includes('MORA')
-      );
+      // Separar cargo de mora automático (si ya existe por re-emisión) de moras manuales (ej. pago fuera de término)
+      const cargoMoraAutoExistente = cargosUnidadIndiv.find((c: any) => {
+        const con = (c.concepto || '').toUpperCase();
+        return con.includes('MORA') && con.includes('SALDO IMPAGO');
+      });
+      const cargosMoraManual = cargosUnidadIndiv.filter((c: any) => {
+        const con = (c.concepto || '').toUpperCase();
+        return con.includes('MORA') && c.id !== cargoMoraAutoExistente?.id;
+      });
+      const otrosCargosSinMora = cargosUnidadIndiv
+        .filter((c: any) => !(c.concepto || '').toUpperCase().includes('MORA'))
+        .reduce((acc: number, c: any) => acc + Number(c.monto), 0);
 
-      let moraUf = 0;
-      if (!yaTieneCargoMora && subtotalDeuda > 0.01) {
-        moraUf = Math.round(subtotalDeuda * tasaMora * 100) / 100;
+      let moraUf = cargosMoraManual.reduce((acc: number, c: any) => acc + Number(c.monto), 0);
+
+      if (cargosMoraManual.length === 0 && subtotalDeuda > 0.01) {
+        const moraCalculada = Math.round(subtotalDeuda * tasaMora * 100) / 100;
+        moraUf = moraCalculada;
+        morasGeneradas++;
+
+        if (cargoMoraAutoExistente) {
+          await prisma.cargoParticular.update({
+            where: { id: cargoMoraAutoExistente.id },
+            data: { concepto: conceptoMoraAuto, monto: moraCalculada },
+          });
+        } else {
+          await prisma.cargoParticular.create({
+            data: {
+              unidadId: u.id,
+              concepto: conceptoMoraAuto,
+              monto: moraCalculada,
+              periodoMes: mesNum,
+              periodoAnio: anioNum,
+            },
+          });
+        }
+      } else if (cargoMoraAutoExistente) {
+        // Si ya canceló su deuda o tiene mora manual, limpiar el cargo automático previo
+        await prisma.cargoParticular.delete({ where: { id: cargoMoraAutoExistente.id } });
       }
 
-      const montoUfTotal = Math.round(Math.max(0, subtotalDeuda + montoUfOrd + montoUfExt + montoUfCargos + moraUf) * 100) / 100;
+      const montoUfCargos = Math.round(otrosCargosSinMora * 100) / 100;
+      const moraUfRounded = Math.round(moraUf * 100) / 100;
+      const montoUfTotal = Math.round(Math.max(0, subtotalDeuda + montoUfOrd + montoUfExt + montoUfCargos + moraUfRounded) * 100) / 100;
 
       await prisma.expensa.upsert({
         where: {
           uq_unidad_periodo: {
             unidadId: u.id,
-            periodoMes: Number(periodoMes),
-            periodoAnio: Number(periodoAnio),
+            periodoMes: mesNum,
+            periodoAnio: anioNum,
           },
         },
         update: {
@@ -259,19 +357,19 @@ export async function POST(request: Request) {
           montoOrdinario: montoUfOrd,
           montoExtraordinario: montoUfExt,
           montoCargos: montoUfCargos,
-          recargoMora: moraUf,
+          recargoMora: moraUfRounded,
           totalPagar: montoUfTotal,
           fechaVencimiento: new Date(fechaVencFinal),
         },
         create: {
           unidadId: u.id,
           periodoFinalizadoId: periodoFinalizado.id,
-          periodoMes: Number(periodoMes),
-          periodoAnio: Number(periodoAnio),
+          periodoMes: mesNum,
+          periodoAnio: anioNum,
           montoOrdinario: montoUfOrd,
           montoExtraordinario: montoUfExt,
           montoCargos: montoUfCargos,
-          recargoMora: moraUf,
+          recargoMora: moraUfRounded,
           totalPagar: montoUfTotal,
           fechaVencimiento: new Date(fechaVencFinal),
           estado: 'pendiente',
@@ -279,7 +377,12 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ success: true, message: 'Liquidación emitida correctamente.' });
+    return NextResponse.json({
+      success: true,
+      impuestosMp: totalRetencionMp,
+      morasGeneradas,
+      message: `Liquidación emitida correctamente. Impuestos MP: $${totalRetencionMp.toLocaleString('es-AR', { minimumFractionDigits: 2 })} • Intereses por mora aplicados: ${morasGeneradas} UF(s).`,
+    });
   } catch (error) {
     console.error("Emitir error:", error);
     return NextResponse.json({ error: String(error) }, { status: 500 });

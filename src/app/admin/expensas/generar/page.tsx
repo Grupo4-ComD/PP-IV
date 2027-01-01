@@ -273,14 +273,26 @@ export default function GenerarExpensasPage() {
       }
 
       if (!res.ok) {
-        throw new Error("Error en la API al emitir.");
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Error en la API al emitir.");
       }
 
+      const resultData = await res.json().catch(() => ({}));
+
+      // Recargar gastos y cargos para reflejar automáticamente "Impuestos MP" e "Interés por mora" generados
+      const [gRes, cRes] = await Promise.all([
+        fetch(`/api/gastos?mes=${periodoMes}&anio=${periodoAnio}`),
+        fetch(`/api/cargos?mes=${periodoMes}&anio=${periodoAnio}`),
+      ]);
+      if (gRes.ok) setGastos(await gRes.json());
+      if (cRes.ok) setCargos(await cRes.json());
+
       setSuccessMsg(
-        `¡Expensas de ${mesesNombres[periodoMes - 1]} ${periodoAnio} emitidas con éxito! Se prorratearon $${totalGeneralProrratear.toLocaleString("es-AR")} entre las 9 UFs.`
+        resultData.message ||
+          `¡Expensas de ${mesesNombres[periodoMes - 1]} ${periodoAnio} emitidas con éxito!`
       );
     } catch (err: any) {
-      setErrorMsg("Ocurrió un error al emitir la liquidación.");
+      setErrorMsg(err?.message || "Ocurrió un error al emitir la liquidación.");
     } finally {
       if (!showOverrideModal) {
         setSubmitting(false);
