@@ -113,7 +113,7 @@ export async function GET() {
         { createdAt: 'desc' },
         { id: 'desc' }
       ],
-      take: 50
+      take: 100
     });
     
     const pagosData = await prisma.pagoVecino.findMany({
@@ -124,7 +124,7 @@ export async function GET() {
         { createdAt: 'desc' },
         { id: 'desc' }
       ],
-      take: 50
+      take: 100
     });
 
     const cargosData = await prisma.cargoParticular.findMany({
@@ -135,7 +135,7 @@ export async function GET() {
         { createdAt: 'desc' },
         { id: 'desc' }
       ],
-      take: 50
+      take: 100
     });
 
     const cargosIndividualesData = cargosData.filter((c) => {
@@ -228,7 +228,7 @@ export async function GET() {
       }
       // 3. Desempate por ID descendente
       return b.idNum - a.idNum;
-    }).slice(0, 35);
+    }).slice(0, 100);
 
     const totalPagos = await prisma.pagoVecino.aggregate({ where: { estado: 'aprobado' }, _sum: { monto: true } });
     const todosLosGastos = await prisma.gasto.findMany();

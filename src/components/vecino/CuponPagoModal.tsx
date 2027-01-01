@@ -174,10 +174,10 @@ export default function CuponPagoModal({
         ],
       ];
 
-      if (cupon.cargosActuales > 0) {
+      if (cupon.cargosActuales !== 0) {
         tableBody.push([
-          "Otros cargos del período",
-          `$ ${cupon.cargosActuales.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`,
+          cupon.cargosActuales < 0 ? "Descuentos / Bonificaciones del período" : "Otros cargos del período",
+          `${cupon.cargosActuales < 0 ? "- " : ""}$ ${Math.abs(cupon.cargosActuales).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`,
         ]);
       }
 
@@ -384,11 +384,13 @@ export default function CuponPagoModal({
                       ${cupon.gastosExtraordinarios.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                     </td>
                   </tr>
-                  {cupon.cargosActuales > 0 && (
-                    <tr>
-                      <td className="p-2.5">Otros cargos del período</td>
+                  {cupon.cargosActuales !== 0 && (
+                    <tr className={cupon.cargosActuales < 0 ? "text-emerald-700 dark:text-emerald-400 font-semibold" : ""}>
+                      <td className="p-2.5">
+                        {cupon.cargosActuales < 0 ? "Descuentos / Bonificaciones del período" : "Otros cargos del período"}
+                      </td>
                       <td className="p-2.5 text-right font-medium">
-                        ${cupon.cargosActuales.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                        {cupon.cargosActuales < 0 ? "- " : ""}${Math.abs(cupon.cargosActuales).toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   )}

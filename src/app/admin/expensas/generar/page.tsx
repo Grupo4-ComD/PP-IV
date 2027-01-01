@@ -612,9 +612,10 @@ export default function GenerarExpensasPage() {
                       .filter(c => Number(c.unidadId) === u.id)
                       .reduce((acc, c) => acc + Number(c.monto), 0);
 
-                    const montoUfOrd = Math.round(totalProrratearOrdinario * (u.porcentual_m2 / 100));
-                    const montoUfExt = Math.round(totalGastosExtraordinarios * (u.porcentual_m2 / 100)) + cargoFondoUf + cuotaExtraUf;
-                    const montoUfTotal = montoUfOrd + montoUfExt + cargoIndivUf;
+                    const montoUfOrd = Math.round(((totalProrratearOrdinario * u.porcentual_m2) / 100) * 100) / 100;
+                    const montoUfExt = Math.round((((totalGastosExtraordinarios * u.porcentual_m2) / 100) + cargoFondoUf + cuotaExtraUf) * 100) / 100;
+                    const cargoIndivRounded = Math.round(cargoIndivUf * 100) / 100;
+                    const montoUfTotal = Math.round((montoUfOrd + montoUfExt + cargoIndivRounded) * 100) / 100;
 
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-950/60 transition">
@@ -630,16 +631,24 @@ export default function GenerarExpensasPage() {
                           </span>
                         </td>
                         <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ${montoUfOrd.toLocaleString("es-AR")}
+                          ${montoUfOrd.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                         </td>
                         <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ${montoUfExt.toLocaleString("es-AR")}
+                          ${montoUfExt.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-rose-500">
-                          {cargoIndivUf > 0 ? `$${cargoIndivUf.toLocaleString("es-AR")}` : "-"}
+                        <td className={`px-3 py-3 text-right font-mono font-semibold ${
+                          cargoIndivRounded < 0
+                            ? "text-sky-600 dark:text-sky-400"
+                            : cargoIndivRounded > 0
+                            ? "text-rose-500"
+                            : "text-slate-400"
+                        }`}>
+                          {cargoIndivRounded !== 0
+                            ? `${cargoIndivRounded < 0 ? "-" : ""}$${Math.abs(cargoIndivRounded).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`
+                            : "-"}
                         </td>
                         <td className="px-3 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                          ${montoUfTotal.toLocaleString("es-AR")}
+                          ${montoUfTotal.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
                     );
