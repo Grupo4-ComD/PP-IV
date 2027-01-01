@@ -194,6 +194,27 @@ export async function exportarCronogramaLimpiezaPdf(
     { maxWidth: 170 }
   );
 
+  // Bloque: Invitación al Portal Web del Consorcio
+  const portalUrl =
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    !window.location.hostname.includes("localhost")
+      ? ` (${window.location.origin})`
+      : "";
+  const box3Y = box2Y + 22;
+  doc.setFillColor(238, 242, 255);
+  doc.setDrawColor(199, 210, 254);
+  doc.roundedRect(14, box3Y, 182, 11, 2, 2, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(67, 56, 202);
+  doc.text(
+    `Portal Web del Consorcio: Pida sus credenciales a la administración para controlar sus expensas y turnos desde la web${portalUrl}.`,
+    105,
+    box3Y + 6.8,
+    { align: "center" }
+  );
+
   // Pie de página
   const fechaEmision = new Date().toLocaleDateString("es-AR");
   doc.setFont("helvetica", "normal");
