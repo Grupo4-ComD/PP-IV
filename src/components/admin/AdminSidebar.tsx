@@ -28,7 +28,28 @@ export default function AdminSidebar() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [adminProfile, setAdminProfile] = useState<{ nombre: string; email: string; iniciales: string }>({
+    nombre: "Administración",
+    email: "paula.admin@calle425.com",
+    iniciales: "AD",
+  });
   const supabase = createClient();
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      const email = user.email || "";
+      const nombre =
+        user.user_metadata?.nombre ||
+        (email.toLowerCase().includes("sciulli") ? "Guillermo Sciulli" : "Paula Svampa");
+      const partes = nombre.trim().split(/\s+/);
+      const iniciales =
+        partes.length >= 2
+          ? `${partes[0][0]}${partes[1][0]}`.toUpperCase()
+          : nombre.slice(0, 2).toUpperCase();
+      setAdminProfile({ nombre, email, iniciales });
+    });
+  }, [supabase]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -161,14 +182,14 @@ export default function AdminSidebar() {
           {/* Fila 1: Perfil de Usuario */}
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-              PA
+              {adminProfile.iniciales}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <p className="font-bold text-slate-900 dark:text-white text-xs truncate">Paula Admin</p>
+                <p className="font-bold text-slate-900 dark:text-white text-xs truncate">{adminProfile.nombre}</p>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">paula.admin@calle425.com</p>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">{adminProfile.email}</p>
             </div>
           </div>
 

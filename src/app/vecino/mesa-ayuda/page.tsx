@@ -31,109 +31,15 @@ export default function MesaAyudaPage() {
   const supabase = createClient();
 
   const [unidad, setUnidad] = useState({
-    id: 3,
-    numero_uf: 3,
-    piso_depto: "1° B",
+    id: 0,
+    numero_uf: 0,
+    piso_depto: "...",
     propietario_nombre: "Cargando...",
   });
   const [usuario, setUsuario] = useState<{nombre: string, rol: string, email: string} | null>(null);
 
-  // Lista de Tickets
-  const [tickets, setTickets] = useState<TicketItem[]>([
-    {
-      id: 1,
-      ticket_code: "#TK-104",
-      unidad_id: 3,
-      numero_uf: 3,
-      titulo: "Falla cerradura electromagnética puerta de ingreso principal",
-      descripcion:
-        "La cerradura eléctrica emite un zumbido constante y no traba automáticamente al cerrar el blindex exterior. Representa un riesgo inminente de acceso indebido.",
-      categoria: "cerrajeria",
-      estado: "en_revision",
-      prioridad: "urgente",
-      ubicacion: "Acceso PB / Entrada General",
-      proveedor_asignado: "Cerrajería Integral San Martín (O.T. #8834)",
-      fecha_creacion: "Ayer, 16:30 hs",
-      comentarios: [
-        {
-          id: 1,
-          autor: "Martínez, Laura (UF 03)",
-          rol: "vecino",
-          texto: "Notamos que anoche quedó abierta de par en par. Sugiero revisión urgente del electroimán.",
-          fecha: "Ayer 16:35 hs",
-        },
-        {
-          id: 2,
-          autor: "Paula Admin",
-          rol: "admin",
-          texto: "Ticket clasificado con prioridad Urgente. Se coordinó visita técnica con Cerrajería San Martín.",
-          fecha: "Ayer 17:10 hs",
-        },
-        {
-          id: 3,
-          autor: "Cerrajería San Martín",
-          rol: "proveedor",
-          texto: "Visita pactada para hoy 10:00 hs con repuesto de bobina electromagnética de 300kg.",
-          fecha: "Hoy 08:30 hs",
-        },
-      ],
-    },
-    {
-      id: 2,
-      ticket_code: "#TK-098",
-      unidad_id: 5,
-      numero_uf: 5,
-      titulo: "Humedad en cielorraso palier piso 2",
-      descripcion:
-        "Se detectó una mancha circular de 40cm con desprendimiento de pintura sobre el sector frente a los ascensores. Posible filtración en caño de desagüe pluvial.",
-      categoria: "plomeria",
-      estado: "abierto",
-      prioridad: "media",
-      ubicacion: "Palier común 2° piso",
-      proveedor_asignado: "HidroServicios SRL (En inspección)",
-      fecha_creacion: "04 de Septiembre",
-      comentarios: [
-        {
-          id: 1,
-          autor: "Fernández, Lucía (UF 05)",
-          rol: "vecino",
-          texto: "Empezó a gotear luego de las lluvias del fin de semana.",
-          fecha: "04 Sep 11:20 hs",
-        },
-        {
-          id: 2,
-          autor: "Paula Admin",
-          rol: "admin",
-          texto: "Se solicitó presupuesto y diagnóstico con cámara térmica al plomero.",
-          fecha: "04 Sep 14:00 hs",
-        },
-      ],
-    },
-    {
-      id: 3,
-      ticket_code: "#TK-092",
-      unidad_id: 1,
-      numero_uf: 1,
-      titulo: "Reemplazo luminaria dicroica LED acceso cochera",
-      descripcion:
-        "La lámpara del acceso vehicular parpadea intermitentemente impidiendo visibilidad nocturna en portón.",
-      categoria: "electricidad",
-      estado: "resuelto",
-      prioridad: "baja",
-      ubicacion: "Rampa Cochera Subsuelo",
-      proveedor_asignado: "ElectroSur Instalaciones",
-      fecha_creacion: "28 de Agosto",
-      comentarios: [
-        {
-          id: 1,
-          autor: "ElectroSur Instalaciones",
-          rol: "proveedor",
-          texto: "Se reemplazó driver y artefacto LED estanco de 18W. Funcionamiento verificado.",
-          fecha: "29 Ago 16:00 hs",
-        },
-      ],
-    },
-  ]);
+  // Lista de Tickets reales desde la BD (arranca vacía, sin datos de ejemplo hardcodeados)
+  const [tickets, setTickets] = useState<TicketItem[]>([]);
 
   // Filtros de navegación
   const [tabFiltro, setTabFiltro] = useState<"mis" | "todos" | "resueltos">("mis");
@@ -144,35 +50,34 @@ export default function MesaAyudaPage() {
   const [showNuevoModal, setShowNuevoModal] = useState(false);
   const [ticketSeleccionado, setTicketSeleccionado] = useState<TicketItem | null>(null);
 
-  // Cargar tickets de Supabase si existen
+  // Cargar tickets reales desde la API
   useEffect(() => {
     async function loadTickets() {
       try {
-        const { data } = await supabase
-          .from("tickets_reclamos")
-          .select("*, unidades(numero_uf, piso_depto)")
-          .order("id", { ascending: false });
-
-        if (data && data.length > 0) {
-          const mapped: TicketItem[] = data.map((t: any) => ({
-            id: t.id,
-            ticket_code: `#TK-${t.id + 100}`,
-            unidad_id: t.unidad_id,
-            numero_uf: t.unidades?.numero_uf || 3,
+        const res = await fetch("/api/tickets");
+        if (res.ok) {
+          const data = await res.json();
+          const mapped: TicketItem[] = (Array.isArray(data) ? data : []).map((t: any) => ({
+            id: Number(t.id),
+            ticket_code: t.ticket_code || `#TK-${Number(t.id) + 100}`,
+            unidad_id: Number(t.unidad_id),
+            numero_uf: t.unidades?.numero_uf || 0,
             titulo: t.titulo,
             descripcion: t.descripcion,
             categoria: t.categoria || "varios",
             estado: t.estado || "abierto",
-            prioridad: "media",
-            ubicacion: "Áreas Comunes",
+            prioridad: t.prioridad || "media",
+            ubicacion: t.ubicacion || "Áreas Comunes",
             fecha_creacion: new Date(t.fecha_creacion).toLocaleDateString("es-AR"),
             comentarios: [],
           }));
-
           setTickets(mapped);
+        } else {
+          setTickets([]);
         }
       } catch (err) {
-        console.warn("Usando datos locales para mesa de ayuda:", err);
+        console.warn("Error cargando tickets de mesa de ayuda:", err);
+        setTickets([]);
       }
     }
     
