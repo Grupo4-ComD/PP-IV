@@ -26,6 +26,7 @@ import {
   Key,
   Droplets,
   Building2,
+  Trash2,
 } from "lucide-react";
 
 interface ConfigData {
@@ -311,6 +312,40 @@ export default function AdminConfiguracionPage() {
       setErrorMsg("Error de red al actualizar usuario.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+
+  const handleDeleteUser = async (u: { id: string; username: string; email: string }) => {
+    const confirmado = window.confirm(
+      `¿Seguro que querés eliminar el acceso de "${u.username}" (${u.email})?\n\nLa Unidad Funcional del edificio no se borra, pero este usuario perderá acceso al sistema.`
+    );
+    if (!confirmado) return;
+
+    setDeletingUserId(u.id);
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/admin/usuarios?id=${encodeURIComponent(u.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSuccessMsg(`Usuario "${u.username}" eliminado correctamente.`);
+        if (editingUserId === u.id) {
+          setEditingUserId(null);
+          setNewPassword("");
+        }
+        fetchUsers();
+      } else {
+        setErrorMsg(data.error || "Error al eliminar el usuario.");
+      }
+      setTimeout(() => setSuccessMsg(null), 5000);
+    } catch (e) {
+      setErrorMsg("Error de red al eliminar el usuario.");
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -1085,16 +1120,31 @@ export default function AdminConfiguracionPage() {
                               </div>
                             </div>
                           ) : (
-                            <button onClick={() => { 
-                              setEditingUserId(u.id); 
-                              setEditUserName(u.username);
-                              setEditUserEmail(u.email);
-                              setEditRole(u.rol);
-                              setEditUnidadId(u.unidadInfo === 'Sin Unidad' ? '0' : u.unidadInfo.match(/\d+/)?.[0] || '1');
-                            }} className="px-3 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition flex items-center ml-auto">
-                              <Settings className="w-3 h-3 mr-1.5 text-indigo-500" />
-                              Gestionar
-                            </button>
+                            <div className="flex items-center justify-end gap-2">
+                              <button onClick={() => { 
+                                setEditingUserId(u.id); 
+                                setEditUserName(u.username);
+                                setEditUserEmail(u.email);
+                                setEditRole(u.rol);
+                                setEditUnidadId(u.unidadInfo === 'Sin Unidad' ? '0' : u.unidadInfo.match(/\d+/)?.[0] || '1');
+                              }} className="px-3 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition flex items-center cursor-pointer">
+                                <Settings className="w-3 h-3 mr-1.5 text-indigo-500" />
+                                Gestionar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u)}
+                                disabled={deletingUserId === u.id}
+                                title={`Eliminar usuario ${u.username}`}
+                                className="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-bold transition flex items-center cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingUserId === u.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>

@@ -173,3 +173,78 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+      { cookies: { getAll() { return cookieStore.getAll(); } } }
+    );
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const userRole = user.user_metadata?.rol || 'propietario';
+    const isAdmin = userRole === 'admin' || (user.email && user.email.includes('admin'));
+    if (!isAdmin) return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 });
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id) {
+      return NextResponse.json({ error: 'ID de usuario requerido' }, { status: 400 });
+    }
+
+    const usuarioObjetivo = await prisma.usuario.findUnique({
+      where: { id: BigInt(id) },
+    });
+
+    if (!usuarioObjetivo) {
+      return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
+    }
+
+    // Seguridad: impedir que el administrador elimine su propia cuenta activa
+    if (user.email && usuarioObjetivo.email.toLowerCase() === user.email.toLowerCase()) {
+      return NextResponse.json(
+        { error: 'No podés eliminar tu propia cuenta de administrador mientras estás conectado.' },
+        { status: 400 }
+      );
+    }
+
+    // 1. Eliminar de public.usuarios (las Unidades Funcionales físicas no se eliminan)
+    await prisma.usuario.delete({
+      where: { id: BigInt(id) },
+    });
+
+    // 2. Si está configurada la Service Role Key, revocar también el acceso en Supabase Auth
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      const supabaseAdmin = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.SUPABASE_SERVICE_ROLE_KEY
+      );
+
+      const { data: { users }, error: listError } = await supabaseAdmin.auth.admin.listUsers();
+      if (!listError && users) {
+        const authUser = users.find(
+          (u) => u.email && u.email.toLowerCase() === usuarioObjetivo.email.toLowerCase()
+        );
+        if (authUser) {
+          await prisma.unidad.updateMany({
+            where: { userId: authUser.id },
+            data: { userId: null },
+          });
+          const { error: deleteAuthErr } = await supabaseAdmin.auth.admin.deleteUser(authUser.id);
+          if (deleteAuthErr) {
+            console.error('Error eliminando usuario en Supabase Auth:', deleteAuthErr);
+          }
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, message: 'Usuario eliminado correctamente.' });
+  } catch (error) {
+    console.error("DELETE Usuarios error:", error);
+    return NextResponse.json({ error: String(error) }, { status: 500 });
+  }
+}
