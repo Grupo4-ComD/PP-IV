@@ -67,10 +67,16 @@ export default function AdminDashboardPage() {
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
   const handleEliminarMovimiento = async (m: any) => {
-    const esCobro = m.tipo === "PAGO";
-    const tipoTexto = esCobro ? "este COBRO" : "este GASTO/AJUSTE";
+    const tipoTexto =
+      m.tipo === "PAGO"
+        ? "este COBRO"
+        : m.tipo === "CARGO"
+        ? "este CARGO a unidad"
+        : m.tipo === "DESCUENTO"
+        ? "este DESCUENTO a unidad"
+        : "este GASTO/AJUSTE";
     const confirmacion = window.confirm(
-      `¿Deseas eliminar ${tipoTexto}?\n\n• Concepto: ${m.detalle}\n• Monto: $${Math.abs(m.monto).toLocaleString("es-AR")}\n• Fecha: ${m.fecha_movimiento || m.periodo}\n\nEsta acción recalculará automáticamente el saldo real en caja y el estado de la expensa correspondiente.`
+      `¿Deseas eliminar ${tipoTexto}?\n\n• Concepto: ${m.detalle}\n• Monto: $${Math.abs(m.monto).toLocaleString("es-AR")}\n• Fecha: ${m.fecha_movimiento || m.periodo}\n\nEsta acción recalculará automáticamente los saldos correspondientes.`
     );
     if (!confirmacion) return;
 
@@ -449,14 +455,16 @@ export default function AdminDashboardPage() {
                       <td className={`px-4 py-3.5 text-right font-mono font-bold ${
                         m.tipo === "GASTO" || m.tipo === "EGRESO" ? "text-rose-600" : 
                         m.tipo === "PAGO" || m.tipo === "INGRESO" ? "text-emerald-600" : 
+                        m.tipo === "DESCUENTO" ? "text-sky-600 dark:text-sky-400" :
                         "text-amber-600"
                       }`}>
-                        {m.tipo === "GASTO" || m.tipo === "EGRESO" ? "-" : "+"}${Math.abs(m.monto).toLocaleString("es-AR")}
+                        {m.tipo === "GASTO" || m.tipo === "EGRESO" || m.tipo === "DESCUENTO" ? "-" : "+"}${Math.abs(m.monto).toLocaleString("es-AR")}
                       </td>
                       <td className="px-4 py-3.5 text-center">
                         <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${
                           m.tipo === "GASTO" || m.tipo === "EGRESO" ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400" : 
                           m.tipo === "PAGO" || m.tipo === "INGRESO" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : 
+                          m.tipo === "DESCUENTO" ? "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400" :
                           "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
                         }`}>
                           {m.tipo}

@@ -127,6 +127,22 @@ export async function GET() {
       take: 50
     });
 
+    const cargosData = await prisma.cargoParticular.findMany({
+      include: { unidad: true },
+      orderBy: [
+        { periodoAnio: 'desc' },
+        { periodoMes: 'desc' },
+        { createdAt: 'desc' },
+        { id: 'desc' }
+      ],
+      take: 50
+    });
+
+    const cargosIndividualesData = cargosData.filter((c) => {
+      const con = (c.concepto || '').toUpperCase();
+      return !con.startsWith('CUOTA EXTRA:');
+    });
+
     const movimientos = [
       ...gastosData.map(g => {
         const con = (g.concepto || '').toUpperCase();
@@ -179,6 +195,27 @@ export async function GET() {
           idNum: Number(p.id),
           fecha_movimiento: fechaFormateada
         };
+      }),
+      ...cargosIndividualesData.map(c => {
+        const dateRaw = c.createdAt || new Date(c.periodoAnio, c.periodoMes - 1, 1);
+        const dateIso = new Date(dateRaw).toISOString().split('T')[0];
+        const [anioStr, mesStr, diaStr] = dateIso.split('-');
+        const fechaFormateada = `${diaStr}/${mesStr}/${anioStr}`;
+        const createdTimestamp = c.createdAt ? new Date(c.createdAt).getTime() : new Date(dateRaw).getTime();
+        const dateTimestamp = new Date(`${anioStr}-${mesStr}-${diaStr}T00:00:00Z`).getTime();
+        const montoNum = Number(c.monto);
+
+        return {
+          id: `c-${c.id}`,
+          periodo: `${String(c.periodoMes).padStart(2, '0')}/${c.periodoAnio}`,
+          detalle: `${c.concepto} (U. ${c.unidad.pisoDepto})`,
+          monto: Math.abs(montoNum),
+          tipo: (montoNum < 0 ? 'DESCUENTO' : 'CARGO') as 'DESCUENTO' | 'CARGO',
+          fecha: dateTimestamp,
+          createdAtTime: createdTimestamp,
+          idNum: Number(c.id),
+          fecha_movimiento: fechaFormateada
+        };
       })
     ].sort((a, b) => {
       // 1. Fecha de movimiento más reciente primero (ej. 03/11 antes de 02/11)
@@ -191,7 +228,7 @@ export async function GET() {
       }
       // 3. Desempate por ID descendente
       return b.idNum - a.idNum;
-    }).slice(0, 25);
+    }).slice(0, 35);
 
     const totalPagos = await prisma.pagoVecino.aggregate({ where: { estado: 'aprobado' }, _sum: { monto: true } });
     const todosLosGastos = await prisma.gasto.findMany();

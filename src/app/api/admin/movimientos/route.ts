@@ -77,9 +77,28 @@ export async function DELETE(request: Request) {
         tipo: 'PAGO',
         message: 'Cobro eliminado. El saldo en caja y el estado de la expensa fueron actualizados.',
       });
+    } else if (idParam.startsWith('c-')) {
+      const cargoId = idParam.replace('c-', '');
+      const cargo = await prisma.cargoParticular.findUnique({
+        where: { id: BigInt(cargoId) },
+      });
+
+      if (!cargo) {
+        return NextResponse.json({ error: 'Cargo o descuento no encontrado' }, { status: 404 });
+      }
+
+      await prisma.cargoParticular.delete({
+        where: { id: BigInt(cargoId) },
+      });
+
+      return NextResponse.json({
+        success: true,
+        tipo: 'CARGO',
+        message: 'Cargo/descuento eliminado de la liquidación del período.',
+      });
     } else {
       return NextResponse.json(
-        { error: 'Prefijo de movimiento inválido (debe comenzar con g- o p-)' },
+        { error: 'Prefijo de movimiento inválido (debe comenzar con g-, p- o c-)' },
         { status: 400 }
       );
     }

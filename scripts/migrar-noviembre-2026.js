@@ -322,13 +322,6 @@ async function main() {
           periodoMes: 12,
           periodoAnio: 2026,
         },
-        {
-          unidadId: uf7.id,
-          concepto: 'Bonificación por suplencia de limpieza (14/12 al 20/12)',
-          monto: -21000.00,
-          periodoMes: 12,
-          periodoAnio: 2026,
-        },
       ],
     });
   });

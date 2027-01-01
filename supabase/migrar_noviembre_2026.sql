@@ -359,23 +359,13 @@ BEGIN
         FALSE
     );
 
-    -- Cargos particulares imputados a DICIEMBRE 2026 (12/2026)
-    -- 1) Multa +$30.000 a PB C (UF 3)
+    -- Cargo particular imputado a DICIEMBRE 2026 (12/2026): Multa +$30.000 a PB C (UF 3)
+    -- (La bonificación de 2° A ya había sido descontada en una expensa anterior)
     INSERT INTO public.cargos_particulares (unidad_id, concepto, monto, periodo_mes, periodo_anio)
     VALUES (
         v_uf3_id,
         'Multa por incumplimiento limpieza rotativa (14/12 al 20/12)',
         30000.00,
-        12,
-        2026
-    );
-
-    -- 2) Bonificación -$21.000 a 2° A (UF 7) por cubrir la limpieza (menor a la multa)
-    INSERT INTO public.cargos_particulares (unidad_id, concepto, monto, periodo_mes, periodo_anio)
-    VALUES (
-        v_uf7_id,
-        'Bonificación por suplencia de limpieza (14/12 al 20/12)',
-        -21000.00,
         12,
         2026
     );
