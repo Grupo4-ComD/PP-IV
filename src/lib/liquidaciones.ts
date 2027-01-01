@@ -288,9 +288,40 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     });
   }
 
+  // Detalle individual de cargos y descuentos del período (para desglose al pie del PDF)
+  const detalleCargos = cargosMes
+    .filter((c) => {
+      const con = (c.concepto || '').toUpperCase();
+      return !con.includes('CUOTA') && !con.includes('FONDO') && !con.includes('RESERVA');
+    })
+    .map((c) => {
+      const u = unidades.find((un) => un.id === c.unidadId);
+      return {
+        uf: u?.numeroUf || 0,
+        pisoDepto: u?.pisoDepto || '',
+        propietario: u?.propietarioNombre || '',
+        concepto: c.concepto,
+        monto: Math.round(Number(c.monto) * 100) / 100,
+      };
+    })
+    .sort((a, b) => a.uf - b.uf);
+
+  // Parámetros de configuración para vencimiento y tasa de mora
+  const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
+  const diaVenc = Math.min(Math.max(1, config?.diasVencimientoExpensas ? Number(config.diasVencimientoExpensas) : 15), 28);
+  const tasaMora = config?.tasaInteresMora != null ? Number(config.tasaInteresMora) : 7;
+  const mesSig = periodoMes === 12 ? 1 : periodoMes + 1;
+  const anioSig = periodoMes === 12 ? periodoAnio + 1 : periodoAnio;
+  const fechaVencimiento = `${String(diaVenc).padStart(2, '0')}/${String(mesSig).padStart(2, '0')}/${anioSig}`;
+
   return {
     distribucion,
     estadoCaja,
+    detalleCargos,
+    meta: {
+      fechaVencimiento,
+      tasaMora,
+    },
     totalesCaja: {
       saldoAnteriorAcumulado: saldoInicialCaja,
       totalIngresos: pagosMes.reduce((s, p) => s + Number(p.monto), 0),

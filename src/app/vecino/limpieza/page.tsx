@@ -17,10 +17,12 @@ import {
   ArrowRight,
   Calendar as CalendarIcon,
   LayoutGrid,
+  FileDown,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import VecinoSidebar from "@/components/vecino/VecinoSidebar";
 import CalendarioLimpieza from "@/components/vecino/CalendarioLimpieza";
+import { exportarCronogramaLimpiezaPdf } from "@/lib/pdf/cronogramaLimpiezaPdf";
 
 interface TurnoLimpieza {
   id: number;
@@ -295,7 +297,16 @@ export default function LimpiezaPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => exportarCronogramaLimpiezaPdf(turnos, montoMulta)}
+                disabled={loading || turnos.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs shadow-sm transition cursor-pointer disabled:opacity-50"
+              >
+                <FileDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Descargar PDF</span>
+              </button>
               <button
                 onClick={() => setShowPermutaModal(true)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-lg shadow-indigo-600/25 transition cursor-pointer active:scale-[0.99]"

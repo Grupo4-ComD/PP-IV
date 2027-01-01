@@ -107,6 +107,10 @@ export default function LiquidacionConsolidadaModal({
   const [distribucion, setDistribucion] = useState<DistribucionItem[]>(MOCK_DISTRIBUCION);
   const [estadoCajaItems, setEstadoCajaItems] = useState<any[]>(MOCK_ESTADO_CAJA);
   const [totalesCaja, setTotalesCaja] = useState<any>(MOCK_ESTADO_CAJA_TOTALES);
+  const [detalleCargos, setDetalleCargos] = useState<
+    { uf: number; pisoDepto: string; propietario: string; concepto: string; monto: number }[]
+  >([]);
+  const [metaLiquidacion, setMetaLiquidacion] = useState<{ fechaVencimiento?: string; tasaMora?: number }>({});
   const [usandoMock, setUsandoMock] = useState(false);
 
   // Fetch a la API Route de Liquidaciones
@@ -116,7 +120,7 @@ export default function LiquidacionConsolidadaModal({
         try {
           setCargandoDatos(true);
           const [mesStr, anioStr] = periodoSeleccionado.split(" / ");
-          const mes = mesStr ? mesStr.trim() : "10";
+          const mes = mesStr ? mesStr.trim() : "11";
           const anio = anioStr ? anioStr.trim() : "2026";
           
           const res = await fetch(`/api/liquidaciones/${anio}/${mes}`);
@@ -126,6 +130,8 @@ export default function LiquidacionConsolidadaModal({
               setDistribucion(data.distribucion);
               setEstadoCajaItems(data.estadoCaja || []);
               setTotalesCaja(data.totalesCaja || MOCK_ESTADO_CAJA_TOTALES);
+              setDetalleCargos(data.detalleCargos || []);
+              setMetaLiquidacion(data.meta || {});
               setUsandoMock(false);
             } else {
               // Si la BD está vacía (sin unidades), usamos mock para no romper la UI
@@ -139,6 +145,8 @@ export default function LiquidacionConsolidadaModal({
           setDistribucion(MOCK_DISTRIBUCION);
           setEstadoCajaItems(MOCK_ESTADO_CAJA);
           setTotalesCaja(MOCK_ESTADO_CAJA_TOTALES);
+          setDetalleCargos([]);
+          setMetaLiquidacion({});
           setUsandoMock(true);
         } finally {
           setCargandoDatos(false);
@@ -161,166 +169,476 @@ export default function LiquidacionConsolidadaModal({
 
   if (!isOpen) return null;
 
-  const exportarPdfOficial2Paginas = () => {
+  const loadLogoDataUrl = async (): Promise<string | null> => {
+    try {
+      const res = await fetch("/logo-icon.png");
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const exportarPdfOficial2Paginas = async () => {
     try {
       setExportando(true);
-      const doc = new jsPDF({ orientation: "portrait" });
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const logoDataUrl = await loadLogoDataUrl();
+      const fechaEmisionStr = new Date().toLocaleDateString("es-AR");
+
+      // Resolver fecha de vencimiento (mes vencido, día 15) si no vino en meta
+      const [mStr, aStr] = periodoSeleccionado.split("/").map((s) => s.trim());
+      const mNum = Number(mStr) || 12;
+      const aNum = Number(aStr) || 2026;
+      const mSig = mNum === 12 ? 1 : mNum + 1;
+      const aSig = mNum === 12 ? aNum + 1 : aNum;
+      const fechaVencStr =
+        metaLiquidacion.fechaVencimiento ||
+        `15/${String(mSig).padStart(2, "0")}/${aSig}`;
+      const tasaMoraPct = metaLiquidacion.tasaMora ?? 7;
+
+      const drawInstitutionalHeader = (subtituloDerecha: string) => {
+        // Banda superior institucional
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, 210, 4.5, "F");
+
+        const textStartX = logoDataUrl ? 29 : 14;
+        if (logoDataUrl) {
+          try {
+            doc.addImage(logoDataUrl, "PNG", 14, 9, 12, 12);
+          } catch {
+            // Si falla la imagen, continuamos sin bloquear el PDF
+          }
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text("Consorcio de Propietarios Calle 425", textStartX, 14.5);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.2);
+        doc.setTextColor(71, 85, 105);
+        doc.text("Rodriguez Peña 1454, Santos Lugares • CUIT: 33-71167535-9", textStartX, 19.5);
+
+        // Lado derecho
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        doc.setTextColor(15, 23, 42);
+        doc.text("LIQUIDACIÓN DE EXPENSAS", 196, 14.2, { align: "right" });
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(`Período: ${periodoSeleccionado}  •  ${subtituloDerecha}`, 196, 19.5, { align: "right" });
+
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.4);
+        doc.line(14, 24, 196, 24);
+      };
 
       // ==========================================
-      // PÁGINA 1: ESTADO DE CAJA (Imagen 3)
+      // PÁGINA 1: ESTADO DE CAJA (RENDICIÓN DE CUENTAS)
       // ==========================================
+      drawInstitutionalHeader(`Emisión: ${fechaEmisionStr}`);
+
+      // Resumen visual (4 tarjetas KPI compactas)
+      const saldoAnt = Number(totalesCaja.saldoAnteriorAcumulado ?? 0);
+      const totalIng = Number(totalesCaja.totalIngresos ?? 0);
+      const saldoFin = Number(totalesCaja.saldoFinal ?? 0);
+      const egresosCajaReales = Math.round((saldoAnt + totalIng - saldoFin) * 100) / 100;
+
+      const kpiCards = [
+        {
+          label: "SALDO ANTERIOR",
+          value: `$ ${formatMoney(saldoAnt)}`,
+          bg: [248, 250, 252] as [number, number, number],
+          border: [226, 232, 240] as [number, number, number],
+          labelColor: [100, 116, 139] as [number, number, number],
+          valColor: [15, 23, 42] as [number, number, number],
+        },
+        {
+          label: "INGRESOS DEL MES",
+          value: `+ $ ${formatMoney(totalIng)}`,
+          bg: [236, 253, 245] as [number, number, number],
+          border: [167, 243, 208] as [number, number, number],
+          labelColor: [6, 95, 70] as [number, number, number],
+          valColor: [5, 150, 105] as [number, number, number],
+        },
+        {
+          label: "EGRESOS DE CAJA",
+          value: `- $ ${formatMoney(Math.max(0, egresosCajaReales))}`,
+          bg: [255, 241, 242] as [number, number, number],
+          border: [254, 205, 211] as [number, number, number],
+          labelColor: [159, 18, 57] as [number, number, number],
+          valColor: [190, 18, 60] as [number, number, number],
+        },
+        {
+          label: "SALDO FINAL EN CAJA",
+          value: `$ ${formatMoney(saldoFin)}`,
+          bg: [15, 23, 42] as [number, number, number],
+          border: [15, 23, 42] as [number, number, number],
+          labelColor: [148, 163, 184] as [number, number, number],
+          valColor: [52, 211, 153] as [number, number, number],
+        },
+      ];
+
+      const cardW = 43.25;
+      const cardGap = 3;
+      kpiCards.forEach((c, idx) => {
+        const x = 14 + idx * (cardW + cardGap);
+        doc.setFillColor(...c.bg);
+        doc.setDrawColor(...c.border);
+        doc.setLineWidth(0.3);
+        doc.roundedRect(x, 27.5, cardW, 14.5, 2, 2, "FD");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.5);
+        doc.setTextColor(...c.labelColor);
+        doc.text(c.label, x + 3, 32.5);
+        doc.setFontSize(9.5);
+        doc.setTextColor(...c.valColor);
+        doc.text(c.value, x + 3, 39);
+      });
+
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
+      doc.setFontSize(10.5);
       doc.setTextColor(15, 23, 42);
-      doc.text("Consorcio de Propietarios Calle 425", 14, 18);
-      doc.setFontSize(8.5);
-      doc.setFont("helvetica", "normal");
-      doc.text("Rodriguez Peña 1454, Santos Lugares - CUIT: 33-71167535-9", 14, 24);
-      doc.setFont("helvetica", "bold");
+      doc.text("1. ESTADO DE CAJA", 105, 49, { align: "center" });
 
-      doc.setFontSize(13);
-      doc.text("LIQUIDACIÓN DE EXPENSAS", 196, 18, { align: "right" });
-      doc.setFontSize(9);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Mes: ${periodoSeleccionado}`, 196, 24, { align: "right" });
+      const bodyCaja: any[] = estadoCajaItems.map((item) => {
+        const isSaldoAnt = item.tipo === "saldo_anterior";
+        const isFondo = item.tipo === "fondo";
+        return [
+          {
+            content: item.detalle,
+            styles: {
+              fontStyle: isSaldoAnt ? "bold" : isFondo ? "italic" : "normal",
+              textColor: isFondo ? [30, 64, 175] : [15, 23, 42],
+              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+            },
+          },
+          {
+            content: item.ingresos ? formatMoney(item.ingresos) : "",
+            styles: {
+              textColor: [5, 150, 105],
+              fontStyle: "bold",
+              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+            },
+          },
+          {
+            content: item.ordinarias ? formatMoney(item.ordinarias) : "",
+            styles: {
+              textColor: [190, 18, 60],
+              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+            },
+          },
+          {
+            content: item.extraordinaria ? formatMoney(item.extraordinaria) : "",
+            styles: {
+              textColor: isFondo ? [30, 64, 175] : [190, 18, 60],
+              fontStyle: isFondo ? "italic" : "normal",
+              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+            },
+          },
+          {
+            content:
+              item.saldo !== null && item.saldo !== undefined
+                ? isSaldoAnt
+                  ? `$ ${formatMoney(item.saldo)}`
+                  : formatMoney(item.saldo)
+                : "--",
+            styles: {
+              fontStyle: "bold",
+              textColor: isFondo ? [100, 116, 139] : [15, 23, 42],
+              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+            },
+          },
+        ];
+      });
 
-      doc.setDrawColor(30, 41, 59);
-      doc.setLineWidth(0.5);
-      doc.line(14, 27, 196, 27);
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.text("1. ESTADO DE CAJA", 105, 34, { align: "center" });
-
-      const bodyCaja: any[] = estadoCajaItems.map((item) => [
-        item.detalle,
-        item.ingresos ? `$ ${item.ingresos.toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : "",
-        item.ordinarias ? `$ ${item.ordinarias.toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : "",
-        item.extraordinaria ? `$ ${item.extraordinaria.toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : "",
-        item.saldo !== null ? `$ ${item.saldo.toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : "--",
-      ]);
-
-      // Fila final
+      // Fila final de Totales (fondo oscuro elegante)
       bodyCaja.push([
-        { content: "TOTALES DEL PERÍODO", fontStyle: "bold" },
-        { content: `$ ${totalesCaja.totalIngresos.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`, fontStyle: "bold" },
-        { content: `$ ${totalesCaja.totalOrdinarias.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`, fontStyle: "bold" },
-        { content: `$ ${totalesCaja.totalExtraordinarias.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`, fontStyle: "bold" },
-        { content: `$ ${totalesCaja.saldoFinal.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`, fontStyle: "bold" },
+        { content: "TOTALES DEL PERÍODO", styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: formatMoney(totalIng), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [110, 231, 183] } },
+        { content: formatMoney(totalesCaja.totalOrdinarias), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [253, 164, 175] } },
+        { content: formatMoney(totalesCaja.totalExtraordinarias), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [253, 164, 175] } },
+        { content: `$ ${formatMoney(saldoFin)}`, styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
       ]);
 
       autoTable(doc, {
-        startY: 38,
-        head: [["DETALLE / MOVIMIENTO", "INGRESOS", "ORDINARIAS", "EXTRAORDINARIA", "SALDO"]],
+        startY: 52.5,
+        margin: { left: 14, right: 14, bottom: 18 },
+        head: [["DETALLE / MOVIMIENTO", "INGRESOS ($)", "ORDINARIAS ($)", "EXTRAORD. ($)", "SALDO ($)"]],
         body: bodyCaja,
         theme: "grid",
-        styles: { fontSize: 7.5, cellPadding: 1.8 },
-        headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" },
+        styles: {
+          fontSize: 7.5,
+          cellPadding: 2,
+          lineColor: [226, 232, 240],
+          lineWidth: 0.2,
+          valign: "middle",
+        },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        headStyles: {
+          fillColor: [241, 245, 249],
+          textColor: [15, 23, 42],
+          fontStyle: "bold",
+          fontSize: 7.2,
+          lineColor: [148, 163, 184],
+          lineWidth: 0.25,
+        },
         columnStyles: {
-          0: { cellWidth: 70 },
-          1: { cellWidth: 28, halign: "right", textColor: [16, 185, 129] },
-          2: { cellWidth: 28, halign: "right" },
-          3: { cellWidth: 28, halign: "right" },
-          4: { cellWidth: 28, halign: "right", fontStyle: "bold" },
+          0: { cellWidth: 74 },
+          1: { cellWidth: 26, halign: "right" },
+          2: { cellWidth: 26, halign: "right" },
+          3: { cellWidth: 26, halign: "right" },
+          4: { cellWidth: 30, halign: "right" },
         },
       });
 
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text("Página 1 de 2 • Rendición de Cuentas Consorcio Calle 425", 14, 285);
-
       // ==========================================
-      // PÁGINA 2: PLANILLA DE DISTRIBUCIÓN (Imagen 2)
+      // PÁGINA 2: PLANILLA DE DISTRIBUCIÓN (9 UFs)
       // ==========================================
       doc.addPage("portrait");
+      drawInstitutionalHeader(`Vencimiento: ${fechaVencStr}`);
 
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
+      doc.setFontSize(10.5);
       doc.setTextColor(15, 23, 42);
-      doc.text(`2. PLANILLA DE DISTRIBUCIÓN - PERÍODO ${periodoSeleccionado}`, 105, 18, { align: "center" });
+      doc.text(`2. PLANILLA DE DISTRIBUCIÓN — PERÍODO ${periodoSeleccionado}`, 105, 31, { align: "center" });
 
       const bodyDist: any[] = distribucion.map((item) => [
-        `${item.uf} - ${item.pisoDepto}`,
-        `${item.porcentual.toFixed(2)}%`,
-        `$ ${formatMoney(item.deudaAnt)}`,
-        `- $ ${formatMoney(Math.abs(item.pagos))}`,
-        `$ ${formatMoney(item.subtotal)}`,
-        `$ ${formatMoney(item.ordinarias)}`,
-        `$ ${formatMoney(item.extraordinarias)}`,
-        `$ ${formatMoney(item.cargos)}`,
-        item.total < 0
-          ? `- $ ${formatMoney(Math.abs(item.total))} (A favor)`
-          : `$ ${formatMoney(item.total)}`,
+        {
+          content: `${item.uf} - ${item.pisoDepto} - ${item.propietario}`,
+          styles: { fontStyle: "bold", textColor: [15, 23, 42] },
+        },
+        { content: `${item.porcentual.toFixed(2)}%`, styles: { textColor: [71, 85, 105] } },
+        { content: formatMoney(item.deudaAnt), styles: { textColor: [51, 65, 85] } },
+        {
+          content: item.pagos !== 0 ? `- ${formatMoney(Math.abs(item.pagos))}` : "0,00",
+          styles: { textColor: [5, 150, 105], fontStyle: item.pagos !== 0 ? "bold" : "normal" },
+        },
+        {
+          content: formatMoney(item.subtotal),
+          styles: {
+            fontStyle: item.subtotal > 0.01 ? "bold" : "normal",
+            textColor: item.subtotal > 0.01 ? [190, 18, 60] : [51, 65, 85],
+          },
+        },
+        { content: formatMoney(item.ordinarias), styles: { textColor: [51, 65, 85] } },
+        { content: formatMoney(item.extraordinarias), styles: { textColor: [51, 65, 85] } },
+        {
+          content: formatMoney(item.cargos),
+          styles: {
+            fontStyle: item.cargos !== 0 ? "bold" : "normal",
+            textColor:
+              item.cargos > 0 ? [190, 18, 60] : item.cargos < 0 ? [3, 105, 161] : [100, 116, 139],
+          },
+        },
+        {
+          content:
+            item.total < 0
+              ? `- $ ${formatMoney(Math.abs(item.total))}`
+              : `$ ${formatMoney(item.total)}`,
+          styles: {
+            fontStyle: "bold",
+            fontSize: 7.6,
+            fillColor: [241, 245, 249],
+            textColor: item.total < 0 ? [5, 150, 105] : [15, 23, 42],
+          },
+        },
       ]);
 
-      // Totales
+      // Fila Totales Generales (fondo oscuro elegante)
       bodyDist.push([
-        { content: "TOTALES GENERALES", fontStyle: "bold" },
-        { content: "100.00%", fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralDeudaAnt)}`, fontStyle: "bold" },
-        { content: `- $ ${formatMoney(totalGralPagos)}`, fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralSubtotal)}`, fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralOrdinarias)}`, fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralExtra)}`, fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralCargos)}`, fontStyle: "bold" },
-        { content: `$ ${formatMoney(totalGralTotal)}`, fontStyle: "bold" },
+        { content: "TOTALES GENERALES", styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: "100.00%", styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: formatMoney(totalGralDeudaAnt), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: `- ${formatMoney(totalGralPagos)}`, styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [110, 231, 183] } },
+        { content: formatMoney(totalGralSubtotal), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: formatMoney(totalGralOrdinarias), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: formatMoney(totalGralExtra), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: formatMoney(totalGralCargos), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
+        { content: `$ ${formatMoney(totalGralTotal)}`, styles: { fontStyle: "bold", fontSize: 7.8, fillColor: [15, 23, 42], textColor: [52, 211, 153] } },
       ]);
 
       autoTable(doc, {
-        startY: 24,
+        startY: 34.5,
+        margin: { left: 14, right: 14, bottom: 18 },
         head: [
           [
-            "UNIDAD / PROP.",
+            "UNIDAD / PROPIETARIO",
             "%",
             "DEUDA ANT.",
             "PAGOS",
             "SUBTOTAL",
             "ORDINARIAS",
-            "EXTRAORDINARIA",
+            "EXTRAORD.",
             "CARGOS",
-            "TOTAL",
+            "TOTAL ($)",
           ],
         ],
         body: bodyDist,
         theme: "grid",
-        styles: { fontSize: 7, cellPadding: 1.8 },
-        headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" },
+        styles: {
+          fontSize: 6.9,
+          cellPadding: 2,
+          lineColor: [226, 232, 240],
+          lineWidth: 0.2,
+          valign: "middle",
+        },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        headStyles: {
+          fillColor: [241, 245, 249],
+          textColor: [15, 23, 42],
+          fontStyle: "bold",
+          fontSize: 6.6,
+          lineColor: [148, 163, 184],
+          lineWidth: 0.25,
+          halign: "center",
+        },
         columnStyles: {
-          0: { cellWidth: 26 },
-          1: { cellWidth: 14, halign: "center" },
-          2: { cellWidth: 19, halign: "right" },
-          3: { cellWidth: 20, halign: "right", textColor: [16, 185, 129] },
-          4: { cellWidth: 18, halign: "right" },
-          5: { cellWidth: 20, halign: "right" },
-          6: { cellWidth: 21, halign: "right" },
-          7: { cellWidth: 19, halign: "right" },
-          8: { cellWidth: 25, halign: "right", fontStyle: "bold" },
+          0: { cellWidth: 42, halign: "left" },
+          1: { cellWidth: 12, halign: "center" },
+          2: { cellWidth: 18, halign: "right" },
+          3: { cellWidth: 18, halign: "right" },
+          4: { cellWidth: 17, halign: "right" },
+          5: { cellWidth: 18, halign: "right" },
+          6: { cellWidth: 18, halign: "right" },
+          7: { cellWidth: 17, halign: "right" },
+          8: { cellWidth: 22, halign: "right" },
         },
       });
 
-      const finalYPage2 = (doc as any).lastAutoTable.finalY || 160;
+      let cursorY = (doc as any).lastAutoTable.finalY || 145;
 
-      // Alias para transferencia
+      // Mini-tabla: Detalle de Cargos y Descuentos del Período
+      if (detalleCargos.length > 0) {
+        cursorY += 7;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text("DETALLE DE CARGOS, MULTAS, INTERESES Y DESCUENTOS DEL PERÍODO", 14, cursorY);
+
+        autoTable(doc, {
+          startY: cursorY + 2.5,
+          margin: { left: 14, right: 14, bottom: 18 },
+          head: [["UNIDAD / PROPIETARIO", "CONCEPTO / MOTIVO", "IMPORTE ($)"]],
+          body: detalleCargos.map((c) => [
+            `${c.uf} - ${c.pisoDepto} (${c.propietario})`,
+            c.concepto,
+            {
+              content: `${c.monto < 0 ? "- " : "+ "}$ ${formatMoney(Math.abs(c.monto))}`,
+              styles: {
+                fontStyle: "bold",
+                textColor: c.monto < 0 ? [3, 105, 161] : [190, 18, 60],
+              },
+            },
+          ]),
+          theme: "grid",
+          styles: {
+            fontSize: 7.2,
+            cellPadding: 1.7,
+            lineColor: [226, 232, 240],
+            lineWidth: 0.2,
+          },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          headStyles: {
+            fillColor: [241, 245, 249],
+            textColor: [51, 65, 85],
+            fontStyle: "bold",
+            fontSize: 7,
+          },
+          columnStyles: {
+            0: { cellWidth: 52 },
+            1: { cellWidth: 100 },
+            2: { cellWidth: 30, halign: "right" },
+          },
+        });
+        cursorY = (doc as any).lastAutoTable.finalY || cursorY + 20;
+      }
+
+      // Verificar espacio disponible antes del recuadro de pago y firmas
+      if (cursorY > 228) {
+        doc.addPage("portrait");
+        drawInstitutionalHeader(`Vencimiento: ${fechaVencStr}`);
+        cursorY = 30;
+      }
+
+      // Recuadro destacado de Datos de Pago y Vencimiento
+      const payBoxY = cursorY + 7;
       doc.setFillColor(248, 250, 252);
-      doc.roundedRect(14, finalYPage2 + 8, 80, 12, 1, 1, "FD");
-      doc.setFontSize(8.5);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(14, payBoxY, 182, 22, 2, 2, "FD");
+      // Barra lateral verde esmeralda
+      doc.setFillColor(16, 185, 129);
+      doc.rect(14, payBoxY, 2.5, 22, "F");
+
       doc.setFont("helvetica", "bold");
-      doc.text("Alias para transferencia: consorciorpena1454", 18, finalYPage2 + 15.5);
+      doc.setFontSize(8);
+      doc.setTextColor(15, 23, 42);
+      doc.text("DATOS PARA TRANSFERENCIA BANCARIA", 20, payBoxY + 6.5);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text("Alias:", 20, payBoxY + 12.5);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(5, 150, 105);
+      doc.text("consorciorpena1454", 30, payBoxY + 12.5);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text("CUIT Consorcio: 33-71167535-9 • Recordá informar tu comprobante desde el portal.", 20, payBoxY + 18);
+
+      // Lado derecho del recuadro: vencimiento y mora
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(190, 18, 60);
+      doc.text(`Vencimiento: ${fechaVencStr}`, 192, payBoxY + 8, { align: "right" });
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Interés por mora posterior al vencimiento: ${tasaMoraPct}% mensual`, 192, payBoxY + 14.5, { align: "right" });
 
       // Firmas
-      doc.setDrawColor(100, 116, 139);
-      doc.line(30, finalYPage2 + 45, 85, finalYPage2 + 45);
-      doc.line(125, finalYPage2 + 45, 180, finalYPage2 + 45);
+      const firmasY = Math.min(payBoxY + 42, 266);
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.35);
+      doc.line(30, firmasY, 85, firmasY);
+      doc.line(125, firmasY, 180, firmasY);
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8);
-      doc.setTextColor(30, 41, 59);
-      doc.text("Firma Administración", 57.5, finalYPage2 + 50, { align: "center" });
-      doc.text("Sello Consorcio", 152.5, finalYPage2 + 50, { align: "center" });
+      doc.setTextColor(51, 65, 85);
+      doc.text("Firma Administración", 57.5, firmasY + 5, { align: "center" });
+      doc.text("Sello Consorcio", 152.5, firmasY + 5, { align: "center" });
 
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text("Página 2 de 2 • Liquidación Oficial Consorcio Calle 425", 14, 285);
+      // Pie de página consistente en TODAS las hojas
+      const totalPages = doc.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.25);
+        doc.line(14, 281, 196, 281);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(
+          `Consorcio de Propietarios Calle 425 • Emitido el ${fechaEmisionStr}`,
+          14,
+          286
+        );
+        doc.text(`Página ${i} de ${totalPages}`, 196, 286, { align: "right" });
+      }
 
       // Descargar
       doc.save(`Liquidacion_Consorcio_Calle425_${periodoSeleccionado.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`);
