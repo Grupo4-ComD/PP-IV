@@ -37,6 +37,7 @@ export async function GET(request: Request) {
       username: u.nombreCompleto,
       email: u.email,
       rol: u.rol,
+      numeroUf: u.unidad ? u.unidad.numeroUf : 0,
       unidadInfo: u.unidad ? `UF ${u.unidad.numeroUf} - ${u.unidad.pisoDepto}` : 'Sin Unidad'
     })));
   } catch (error) {
@@ -78,49 +79,92 @@ export async function PATCH(request: Request) {
       }
     }
 
+    const usuarioPrevio = await prisma.usuario.findUnique({
+      where: { id: BigInt(id) },
+      include: { unidad: true },
+    });
+
     const updateData: any = {};
     
     if (rol) updateData.rol = rol;
     if (email) updateData.email = email;
     if (nombreCompleto) updateData.nombreCompleto = nombreCompleto;
     
-    if (unidadId) {
-      const ufNum = parseInt(unidadId);
-      const uf = await prisma.unidad.findUnique({ where: { numeroUf: ufNum } });
-      if (uf) updateData.unidadId = uf.id;
-      else if (unidadId === "0") updateData.unidadId = null; // Admin sin unidad
+    let ufAsignadaNum: number | null = usuarioPrevio?.unidad?.numeroUf ?? null;
+    if (unidadId !== undefined && unidadId !== null && unidadId !== '') {
+      if (String(unidadId) === "0") {
+        updateData.unidadId = null; // Solo Admin (sin unidad)
+        ufAsignadaNum = null;
+      } else {
+        const ufNum = parseInt(String(unidadId));
+        const uf = await prisma.unidad.findUnique({ where: { numeroUf: ufNum } });
+        if (uf) {
+          updateData.unidadId = uf.id;
+          ufAsignadaNum = uf.numeroUf;
+        }
+      }
     }
 
     // Actualizar datos locales en Prisma
     const updatedUser = await prisma.usuario.update({
       where: { id: BigInt(id) },
-      data: updateData
+      data: updateData,
+      include: { unidad: true },
     });
 
-    // Si hay una nueva clave, actualizar también en Supabase Auth
-    if (newPassword && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    // Sincronizar rol_user en la unidad asignada (para RLS is_admin() en PostgreSQL)
+    if (updatedUser.unidadId && rol) {
+      await prisma.unidad.update({
+        where: { id: updatedUser.unidadId },
+        data: { rolUser: rol },
+      });
+    }
+
+    // Sincronizar rol, nombre, numero_uf y (opcionalmente) clave en Supabase Auth
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
       const supabaseAdmin = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.SUPABASE_SERVICE_ROLE_KEY
       );
-      
+
+      const oldEmail = usuarioPrevio?.email || updatedUser.email;
       const targetEmail = email || updatedUser.email;
-      
-      // Buscar el usuario por email en Supabase
+
       const { data: { users }, error: listError } = await supabaseAdmin.auth.admin.listUsers();
       if (!listError && users) {
-        const authUser = users.find(u => u.email === targetEmail);
+        const authUser = users.find(
+          (u) =>
+            u.email &&
+            (u.email.toLowerCase() === oldEmail.toLowerCase() ||
+              u.email.toLowerCase() === targetEmail.toLowerCase())
+        );
+
+        const nextMetadata = {
+          ...(authUser?.user_metadata || {}),
+          rol: updatedUser.rol,
+          nombre: updatedUser.nombreCompleto,
+          numero_uf: ufAsignadaNum,
+        };
+
         if (authUser) {
-          const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(authUser.id, {
-            password: newPassword
-          });
+          const authPayload: any = {
+            email: targetEmail,
+            user_metadata: nextMetadata,
+          };
+          if (newPassword) authPayload.password = newPassword;
+
+          const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+            authUser.id,
+            authPayload
+          );
           if (updateError) console.error("Error actualizando auth:", updateError);
-        } else {
-          // Si el usuario no existe en Supabase Auth, lo creamos
+        } else if (newPassword) {
+          // Si el usuario no existe en Supabase Auth y se indicó contraseña, lo creamos
           const { error: createError } = await supabaseAdmin.auth.admin.createUser({
             email: targetEmail,
             password: newPassword,
-            email_confirm: true
+            email_confirm: true,
+            user_metadata: nextMetadata,
           });
           if (createError) console.error("Error creando auth:", createError);
         }

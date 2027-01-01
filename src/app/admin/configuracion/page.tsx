@@ -285,6 +285,14 @@ export default function AdminConfiguracionPage() {
         return;
       }
     }
+    const rolFinal = editRole === "admin_solo" || editRole === "admin_propietario" ? "admin" : editRole;
+    const unidadFinal = editRole === "admin_solo" ? "0" : editUnidadId;
+
+    if (editRole === "admin_propietario" && (!unidadFinal || unidadFinal === "0")) {
+      setErrorMsg("Para el rol Administrador + Propietario debés seleccionar una Unidad Funcional (UF 1 a 9).");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch('/api/admin/usuarios', {
@@ -294,8 +302,8 @@ export default function AdminConfiguracionPage() {
           id, 
           email: editUserEmail || undefined,
           nombreCompleto: editUserName || undefined,
-          rol: editRole || undefined,
-          unidadId: editUnidadId || undefined,
+          rol: rolFinal || undefined,
+          unidadId: unidadFinal || undefined,
           newPassword: newPassword || undefined
         })
       });
@@ -354,6 +362,13 @@ export default function AdminConfiguracionPage() {
       setErrorMsg("Nombre y correo son obligatorios.");
       return;
     }
+    const rolFinal = newUserRole === "admin_solo" || newUserRole === "admin_propietario" ? "admin" : newUserRole;
+    const unidadFinal = newUserRole === "admin_solo" ? "0" : newUserUnidadId;
+    if (newUserRole === "admin_propietario" && (!unidadFinal || unidadFinal === "0")) {
+      setErrorMsg("Para el rol Administrador + Propietario debés seleccionar una Unidad Funcional (UF 1 a 9).");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch('/api/admin/usuarios', {
@@ -362,8 +377,8 @@ export default function AdminConfiguracionPage() {
         body: JSON.stringify({ 
           nombreCompleto: newUserName,
           email: newUserEmail,
-          rol: newUserRole,
-          unidadId: newUserUnidadId
+          rol: rolFinal,
+          unidadId: unidadFinal
         })
       });
       if (res.ok) {
@@ -1011,16 +1026,33 @@ export default function AdminConfiguracionPage() {
                           <input type="email" placeholder="Correo (Login)" autoComplete="off" className="w-full p-2 bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500" value={newUserEmail} onChange={e => setNewUserEmail(e.target.value)} />
                         </td>
                         <td className="p-4 align-top">
-                          <select className="w-full p-2 bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500" value={newUserRole} onChange={e => setNewUserRole(e.target.value)}>
+                          <select
+                            className="w-full p-2 bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500"
+                            value={newUserRole}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setNewUserRole(val);
+                              if (val === "admin_solo") setNewUserUnidadId("0");
+                              else if (val === "admin_propietario" && newUserUnidadId === "0") setNewUserUnidadId("1");
+                            }}
+                          >
                             <option value="propietario">Propietario</option>
                             <option value="inquilino">Inquilino</option>
                             <option value="vecino">Vecino</option>
-                            <option value="admin">Administrador</option>
+                            <option value="admin_propietario">Administrador + Propietario</option>
+                            <option value="admin_solo">Solo Administrador (sin UF)</option>
                           </select>
                         </td>
                         <td className="p-4 align-top">
-                          <select className="w-full p-2 bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500" value={newUserUnidadId} onChange={e => setNewUserUnidadId(e.target.value)}>
-                            <option value="0">Sin Unidad (Admin)</option>
+                          <select
+                            className="w-full p-2 bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+                            value={newUserRole === "admin_solo" ? "0" : newUserUnidadId}
+                            disabled={newUserRole === "admin_solo"}
+                            onChange={e => setNewUserUnidadId(e.target.value)}
+                          >
+                            {newUserRole !== "admin_propietario" && (
+                              <option value="0">Sin Unidad (Solo Admin)</option>
+                            )}
                             {[1,2,3,4,5,6,7,8,9].map(num => (
                               <option key={num} value={num}>UF {num}</option>
                             ))}
@@ -1063,28 +1095,48 @@ export default function AdminConfiguracionPage() {
                             <select 
                               className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                               value={editRole}
-                              onChange={(e) => setEditRole(e.target.value)}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditRole(val);
+                                if (val === "admin_solo") setEditUnidadId("0");
+                                else if (val === "admin_propietario" && (!editUnidadId || editUnidadId === "0")) setEditUnidadId("1");
+                              }}
                             >
-                              <option value="vecino">Vecino (Heredado)</option>
+                              <option value="admin_propietario">Administrador + Propietario</option>
+                              <option value="admin_solo">Solo Administrador (sin UF)</option>
                               <option value="propietario">Propietario</option>
                               <option value="inquilino">Inquilino</option>
-                              <option value="admin">Administrador</option>
+                              <option value="vecino">Vecino (Heredado)</option>
                             </select>
                           ) : (
                             <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                              u.rol === 'admin' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                              u.rol === 'propietario' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400' :
-                              u.rol === 'inquilino' ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400' :
-                              'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                              u.rol === 'admin' && u.unidadInfo !== 'Sin Unidad'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                : u.rol === 'admin'
+                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                                : u.rol === 'propietario'
+                                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
+                                : u.rol === 'inquilino'
+                                ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400'
+                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
                             }`}>
-                              {u.rol.toUpperCase()}
+                              {u.rol === 'admin'
+                                ? (u.unidadInfo !== 'Sin Unidad' ? 'ADMIN + PROPIETARIO' : 'SOLO ADMIN')
+                                : u.rol.toUpperCase()}
                             </span>
                           )}
                         </td>
                         <td className="p-4 text-slate-500 dark:text-slate-400">
                           {editingUserId === u.id ? (
-                            <select className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500" value={editUnidadId} onChange={e => setEditUnidadId(e.target.value)}>
-                              <option value="0">Sin Unidad</option>
+                            <select
+                              className="w-full p-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+                              value={editRole === "admin_solo" ? "0" : editUnidadId}
+                              disabled={editRole === "admin_solo"}
+                              onChange={e => setEditUnidadId(e.target.value)}
+                            >
+                              {editRole !== "admin_propietario" && (
+                                <option value="0">Sin Unidad (Solo Admin)</option>
+                              )}
                               {[1,2,3,4,5,6,7,8,9].map(num => (
                                 <option key={num} value={num}>UF {num}</option>
                               ))}
@@ -1122,11 +1174,12 @@ export default function AdminConfiguracionPage() {
                           ) : (
                             <div className="flex items-center justify-end gap-2">
                               <button onClick={() => { 
+                                const ufInicial = u.numeroUf ? String(u.numeroUf) : (u.unidadInfo === 'Sin Unidad' ? '0' : u.unidadInfo.match(/\d+/)?.[0] || '0');
                                 setEditingUserId(u.id); 
                                 setEditUserName(u.username);
                                 setEditUserEmail(u.email);
-                                setEditRole(u.rol);
-                                setEditUnidadId(u.unidadInfo === 'Sin Unidad' ? '0' : u.unidadInfo.match(/\d+/)?.[0] || '1');
+                                setEditRole(u.rol === 'admin' ? (ufInicial !== '0' ? 'admin_propietario' : 'admin_solo') : u.rol);
+                                setEditUnidadId(ufInicial);
                               }} className="px-3 py-1.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold transition flex items-center cursor-pointer">
                                 <Settings className="w-3 h-3 mr-1.5 text-indigo-500" />
                                 Gestionar
