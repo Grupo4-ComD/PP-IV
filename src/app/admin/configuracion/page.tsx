@@ -40,10 +40,10 @@ interface ConfigData {
 const DEFAULT_CONFIG: ConfigData = {
   tasa_interes_mora: 7.0,
   comision_pasarela_mp: 0.6,
-  monto_multa_limpieza: 24000.0,
+  monto_multa_limpieza: 30000.0,
   umbral_consenso_porcentaje: 33.33,
   dias_vencimiento_expensas: 15,
-  monto_fondo_reserva: 200000.0,
+  monto_fondo_reserva: 300000.0,
 };
 
 export default function AdminConfiguracionPage() {
@@ -658,9 +658,9 @@ export default function AdminConfiguracionPage() {
                   </div>
 
                   <div className="p-3 rounded-2xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-900/40 text-[11px] text-rose-900 dark:text-rose-300 flex items-center justify-between">
-                    <span>Crédito automático para UF sustituta:</span>
+                    <span>Bonificación automática para UF sustituta (70%):</span>
                     <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                      +${config.monto_multa_limpieza.toLocaleString("es-AR")}
+                      +${Math.round(config.monto_multa_limpieza * 0.7).toLocaleString("es-AR")}
                     </span>
                   </div>
                 </div>
@@ -917,7 +917,7 @@ export default function AdminConfiguracionPage() {
                   <span>3. Recolección de Residuos & Limpieza Rotativa</span>
                 </h3>
                 <p className="text-slate-600 dark:text-slate-300">
-                  Disposición de residuos de <strong>19:00 a 20:30 hs</strong> en bolsas herméticas. Las 9 UFs cumplen guardias rotativas semanales; el incumplimiento genera multa de $24.000 a favor de la UF sustituta.
+                  Disposición de residuos de <strong>19:00 a 20:30 hs</strong> en bolsas herméticas. Las 9 UFs cumplen guardias rotativas semanales; el incumplimiento genera multa de $30.000 (bonificación de $21.000 a la UF sustituta).
                 </p>
               </div>
 

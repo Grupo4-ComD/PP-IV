@@ -101,7 +101,7 @@ export default function ConciliarPagoModal({
                 montoBruto: pagos[0].monto_bruto || pagos[0].monto,
                 comisionMp: pagos[0].retencion_mp,
                 montoNetoAcreditado: pagos[0].monto_neto,
-                aliasDestino: "CONSORCIO.CALLE425",
+                aliasDestino: "consorciorpena1454",
               });
             }
           } else {
@@ -220,7 +220,7 @@ export default function ConciliarPagoModal({
       doc.setFontSize(9);
       doc.setFont("helvetica", "normal");
       doc.setTextColor(100, 116, 139);
-      doc.text("CUIT: 30-11223344-9 • CABA, Buenos Aires • Administradora Paula", 20, 32);
+      doc.text("Rodriguez Peña 1454, Santos Lugares • CUIT: 33-71167535-9 • Administradora Paula", 20, 32);
 
       doc.setDrawColor(226, 232, 240);
       doc.line(20, 36, 190, 36);
@@ -245,7 +245,7 @@ export default function ConciliarPagoModal({
           ["Unidad Funcional:", `UF ${expensa.unidades?.numero_uf || expensa.unidad_id} (${expensa.unidades?.piso_depto || "—"})`],
           ["Propietario / Residente:", `${expensa.unidades?.propietario_nombre || "—"}`],
           ["Período Liquidado:", `${nombreMes} ${expensa.periodo_anio}`],
-          ["Alias de Pago:", "CONSORCIO.CALLE425 (Mercado Pago / CVU)"],
+          ["Alias de Pago:", "consorciorpena1454 (Mercado Pago / CVU)"],
           ["Estado de Cobranza:", "CONCILIADO Y ACREDITADO"],
         ],
       });
@@ -429,7 +429,7 @@ export default function ConciliarPagoModal({
               <div className="flex justify-between items-center text-slate-500">
                 <span>Alias destino acreditado:</span>
                 <span className="font-mono font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-900">
-                  CONSORCIO.CALLE425
+                  consorciorpena1454
                 </span>
               </div>
               {/* Campo editable de monto transferido s/ comprobante */}

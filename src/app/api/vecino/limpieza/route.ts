@@ -28,7 +28,15 @@ export async function GET(request: Request) {
     }
 
     const hoy = new Date();
-    const unidades = await prisma.unidad.findMany({ orderBy: { numeroUf: 'asc' } });
+    const unidadesRaw = await prisma.unidad.findMany({ orderBy: { numeroUf: 'asc' } });
+    // Orden oficial de rotación de limpieza del Consorcio Calle 425:
+    // 1 B (5) -> 2 C (9) -> 2 A (7) -> PB C (3) -> 1 A (4) -> 1 C (6) -> 2 B (8) -> PB B (2) -> PB A (1)
+    const ORDEN_ROTACION_UF = [5, 9, 7, 3, 4, 6, 8, 2, 1];
+    const unidades = [...unidadesRaw].sort((a, b) => {
+      const ia = ORDEN_ROTACION_UF.indexOf(a.numeroUf);
+      const ib = ORDEN_ROTACION_UF.indexOf(b.numeroUf);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
 
     // Auto-generación continua: asegurar que el cronograma cubra todo el año en curso y el próximo ciclo
     if (unidades.length > 0) {
@@ -91,7 +99,7 @@ export async function GET(request: Request) {
     });
 
     const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
-    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 24000;
+    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 30000;
 
     const turnosResult = allTurnos.map(t => {
       const tInicio = new Date(t.semanaInicio);

@@ -46,20 +46,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unidad no encontrada' }, { status: 404 });
     }
 
-    // Obtener la deuda total sumando expensas impagas reales
-    const resultadoSaldo = await prisma.expensa.aggregate({
-      where: {
-        unidadId: unidad.id,
-        estado: { not: 'pagado' }
-      },
-      _sum: {
-        totalPagar: true
-      }
-    });
-
-    const saldoPendiente = Number(resultadoSaldo._sum.totalPagar ?? 0);
-
-    // Traer la última expensa emitida para mostrar el "Mes Actual"
+    // Traer la última expensa emitida para mostrar el "Mes Actual" (ya incluye saldo arrastrado)
     const ultimaExpensa = await prisma.expensa.findFirst({
       where: { unidadId: unidad.id },
       orderBy: [
@@ -68,32 +55,41 @@ export async function GET(request: Request) {
       ]
     });
 
+    const saldoPendiente =
+      ultimaExpensa && ultimaExpensa.estado !== 'pagado' ? Number(ultimaExpensa.totalPagar) : 0;
+
     let expensaRes = null;
     if (ultimaExpensa) {
-      // Pagos aprobados de la unidad en el período de esta expensa
-      const pagosPeriodo = await prisma.pagoVecino.findMany({
-        where: {
-          unidadId: unidad.id,
-          periodoMes: ultimaExpensa.periodoMes,
-          periodoAnio: ultimaExpensa.periodoAnio,
-          estado: 'aprobado',
-        },
-      });
-      const pagoRegistrado = pagosPeriodo.reduce((sum, p) => sum + Number(p.monto), 0);
+      // En liquidación a mes vencido, la expensa del período M se cancela con pagos ingresados
+      // en el período siguiente (M + 1) o posteriores a la emisión.
+      const mesCobro = ultimaExpensa.periodoMes === 12 ? 1 : ultimaExpensa.periodoMes + 1;
+      const anioCobro = ultimaExpensa.periodoMes === 12 ? ultimaExpensa.periodoAnio + 1 : ultimaExpensa.periodoAnio;
 
-      // Deuda acumulada de períodos anteriores impagos
-      const expensasPreviasImpagas = await prisma.expensa.findMany({
+      const pagosPosterior = await prisma.pagoVecino.findMany({
         where: {
           unidadId: unidad.id,
-          estado: { not: 'pagado' },
+          estado: 'aprobado',
           OR: [
-            { periodoAnio: { lt: ultimaExpensa.periodoAnio } },
-            { periodoAnio: ultimaExpensa.periodoAnio, periodoMes: { lt: ultimaExpensa.periodoMes } },
+            { periodoAnio: { gt: anioCobro } },
+            { periodoAnio: anioCobro, periodoMes: { gte: mesCobro } },
           ],
         },
       });
-      const deudaAnterior = expensasPreviasImpagas.reduce((sum, e) => sum + Number(e.totalPagar), 0);
-      const saldoNetoPeriodo = Math.round((Number(ultimaExpensa.totalPagar) + deudaAnterior - pagoRegistrado) * 100) / 100;
+      const pagoRegistrado = pagosPosterior.reduce((sum, p) => sum + Number(p.monto), 0);
+
+      const totalOriginal = Number(ultimaExpensa.totalPagar);
+      const saldoNetoPeriodo =
+        ultimaExpensa.estado === 'pagado'
+          ? 0
+          : Math.round((totalOriginal - pagoRegistrado) * 100) / 100;
+
+      // Deuda anterior implícita ya contemplada en el total de esta liquidación
+      const cargosPropiosMes =
+        Number(ultimaExpensa.montoOrdinario) +
+        Number(ultimaExpensa.montoExtraordinario) +
+        Number(ultimaExpensa.montoCargos) +
+        Number(ultimaExpensa.recargoMora);
+      const deudaAnterior = Math.round(Math.max(0, totalOriginal - cargosPropiosMes) * 100) / 100;
 
       expensaRes = {
         id: ultimaExpensa.id.toString(),
@@ -104,7 +100,7 @@ export async function GET(request: Request) {
         monto_extraordinario: Number(ultimaExpensa.montoExtraordinario),
         monto_cargos: Number(ultimaExpensa.montoCargos),
         recargo_mora: Number(ultimaExpensa.recargoMora),
-        total_pagar: pagoRegistrado > 0 || ultimaExpensa.estado === 'pagado' ? saldoNetoPeriodo : Number(ultimaExpensa.totalPagar),
+        total_pagar: pagoRegistrado > 0 || ultimaExpensa.estado === 'pagado' ? saldoNetoPeriodo : totalOriginal,
         deuda_anterior: deudaAnterior,
         pago_registrado: pagoRegistrado,
         fecha_vencimiento: ultimaExpensa.fechaVencimiento.toISOString().split('T')[0],

@@ -17,10 +17,10 @@ export async function GET() {
           id: 1,
           tasaInteresMora: 7.00,
           comisionPasarelaMp: 0.60,
-          montoMultaLimpieza: 24000.00,
+          montoMultaLimpieza: 30000.00,
           umbralConsensoPorcentaje: 33.33,
           diasVencimientoExpensas: 15,
-          montoFondoReserva: 200000.00,
+          montoFondoReserva: 300000.00,
         }
       });
     }
@@ -39,10 +39,10 @@ export async function GET() {
     return NextResponse.json({
       tasa_interes_mora: 7.0,
       comision_pasarela_mp: 0.6,
-      monto_multa_limpieza: 24000.0,
+      monto_multa_limpieza: 30000.0,
       umbral_consenso_porcentaje: 33.33,
       dias_vencimiento_expensas: 15,
-      monto_fondo_reserva: 200000.0,
+      monto_fondo_reserva: 300000.0,
     });
   }
 }
@@ -55,19 +55,19 @@ export async function PUT(request: Request) {
       update: {
         tasaInteresMora: body.tasa_interes_mora ?? 7.00,
         comisionPasarelaMp: body.comision_pasarela_mp ?? 0.60,
-        montoMultaLimpieza: body.monto_multa_limpieza ?? 24000.00,
+        montoMultaLimpieza: body.monto_multa_limpieza ?? 30000.00,
         umbralConsensoPorcentaje: body.umbral_consenso_porcentaje ?? 33.33,
         diasVencimientoExpensas: body.dias_vencimiento_expensas ?? 15,
-        montoFondoReserva: body.monto_fondo_reserva ?? 200000.00,
+        montoFondoReserva: body.monto_fondo_reserva ?? 300000.00,
       },
       create: {
         id: 1,
         tasaInteresMora: body.tasa_interes_mora ?? 7.00,
         comisionPasarelaMp: body.comision_pasarela_mp ?? 0.60,
-        montoMultaLimpieza: body.monto_multa_limpieza ?? 24000.00,
+        montoMultaLimpieza: body.monto_multa_limpieza ?? 30000.00,
         umbralConsensoPorcentaje: body.umbral_consenso_porcentaje ?? 33.33,
         diasVencimientoExpensas: body.dias_vencimiento_expensas ?? 15,
-        montoFondoReserva: body.monto_fondo_reserva ?? 200000.00,
+        montoFondoReserva: body.monto_fondo_reserva ?? 300000.00,
       }
     });
 

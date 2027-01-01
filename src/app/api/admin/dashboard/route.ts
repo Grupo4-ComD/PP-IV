@@ -61,25 +61,30 @@ export async function GET() {
       where: { estado: { notIn: ['resuelto', 'cerrado'] } }
     });
 
-    // Calcular mora y estados desde la tabla real de Expensas
-    const expensasPendientes = await prisma.expensa.findMany({
-      where: { estado: { not: 'pagado' } }
+    // Calcular estado de deuda usando la última expensa emitida por unidad (cada período ya arrastra saldo anterior)
+    const todasLasExpensas = await prisma.expensa.findMany({
+      orderBy: [{ periodoAnio: 'desc' }, { periodoMes: 'desc' }],
     });
 
     let ufsAlDia = 0;
     let ufsMora = 0;
-    const totalMoraPendiente = expensasPendientes.reduce((sum, e) => sum + Number(e.totalPagar), 0);
+    let totalMoraPendiente = 0;
 
     const unidadesConEstado = unidades.map((u) => {
-      // Filtrar las expensas impagas de esta unidad
-      const deudaUnidadList = expensasPendientes.filter(e => e.unidadId === u.id);
-      const deudaUnidad = deudaUnidadList.reduce((sum, e) => sum + Number(e.totalPagar), 0);
-      const hoy = new Date();
-      const expensasEnMora = deudaUnidadList.filter(
-        (e) => Number(e.recargoMora) > 0 || (e.fechaVencimiento && new Date(e.fechaVencimiento) < hoy)
+      const ultimaExpensa = todasLasExpensas.find((e) => e.unidadId === u.id);
+      const estaImpaga = Boolean(ultimaExpensa && ultimaExpensa.estado !== 'pagado');
+      const deudaUnidad = estaImpaga && ultimaExpensa ? Number(ultimaExpensa.totalPagar) : 0;
+      const enMora = Boolean(
+        estaImpaga &&
+          ultimaExpensa &&
+          (Number(ultimaExpensa.recargoMora) > 0 ||
+            (ultimaExpensa.fechaVencimiento && new Date(ultimaExpensa.fechaVencimiento) < hoy))
       );
-      const enMora = expensasEnMora.length > 0;
       const tieneDeuda = deudaUnidad > 0;
+
+      if (tieneDeuda) {
+        totalMoraPendiente += deudaUnidad;
+      }
 
       if (enMora) {
         ufsMora++;
@@ -98,6 +103,8 @@ export async function GET() {
         saldo_pendiente: deudaUnidad
       };
     });
+
+    totalMoraPendiente = Math.round(totalMoraPendiente * 100) / 100;
 
     // --- CÁLCULO DE SALDO DE CAJA Y MOVIMIENTOS ---
     const gastosData = await prisma.gasto.findMany({
@@ -225,7 +232,7 @@ export async function GET() {
     });
 
     const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
-    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 24000;
+    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 30000;
 
     return NextResponse.json({
       saldoCaja,

@@ -101,12 +101,11 @@ export async function POST(request: Request) {
     });
 
     // 4. Cálculos del Motor de Prorrateo
-    // Solo se prorratean gastos reales con monto positivo.
-    // Solo ajustes de caja contables (_SD o AJUSTE) se excluyen del prorrateo.
-    // Los fondos de reserva y cuotas especiales se liquidan como extraordinarias.
+    // Solo se excluyen del prorrateo los ajustes contables de caja ("AJUSTE").
+    // Los gastos con "_SD" (sin descuento de caja) SÍ se prorratean en expensas.
     const gastosProrrateables = gastos.filter(g => {
       const con = (g.concepto || '').toUpperCase();
-      const esAjusteCaja = con.includes('AJUSTE') || con.includes('_SD');
+      const esAjusteCaja = con.includes('AJUSTE');
       return !esAjusteCaja && Number(g.monto) > 0;
     });
 
@@ -171,10 +170,21 @@ export async function POST(request: Request) {
     });
 
     // 6. Generar lote de expensas con cálculo automático de mora previa (7%)
-    const mesAnterior = Number(periodoMes) === 1 ? 12 : Number(periodoMes) - 1;
-    const anioAnterior = Number(periodoMes) === 1 ? Number(periodoAnio) - 1 : Number(periodoAnio);
+    // Consistente con generarLiquidacionConsolidada (incluye gastos y cargos de períodos anteriores)
+    const gastosPrevios = await prisma.gasto.findMany({
+      where: {
+        fechaGasto: { lt: startDate },
+      },
+    });
+    const totalGastosPreviosProrrateables = gastosPrevios
+      .filter((g) => {
+        const con = (g.concepto || '').toUpperCase();
+        return !con.includes('AJUSTE') && Number(g.monto) > 0;
+      })
+      .reduce((acc, g) => acc + Number(g.monto), 0);
 
     for (const u of unidades) {
+      const coef = Number(u.coeficienteProrrateo);
       const cargoFondoUf = cargosFondoReserva
         .filter((c: any) => c.unidadId === u.id)
         .reduce((acc: number, c: any) => acc + Number(c.monto), 0);
@@ -187,33 +197,54 @@ export async function POST(request: Request) {
         .filter((c: any) => c.unidadId === u.id)
         .reduce((acc: number, c: any) => acc + Number(c.monto), 0);
 
-      const montoUfOrd = Math.round(totalProrratearOrdinario * (Number(u.coeficienteProrrateo) / 100));
-      const montoUfExt = Math.round(totalGastosExtraordinarios * (Number(u.coeficienteProrrateo) / 100)) + cargoFondoUf + cuotaExtraUf;
-      const montoUfCargos = cargoIndivUf;
+      const montoUfOrd = Math.round(((totalProrratearOrdinario * coef) / 100) * 100) / 100;
+      const montoUfExt = Math.round((((totalGastosExtraordinarios * coef) / 100) + cargoFondoUf + cuotaExtraUf) * 100) / 100;
+      const montoUfCargos = Math.round(cargoIndivUf * 100) / 100;
 
-      // Regla de Negocio: Recargo por mora del 7% sobre saldos deudores vencidos de períodos anteriores
-      // subtotal_deuda = deuda_anterior_acumulada - pagos_realizados
-      const pagosHistoricos = await prisma.pagoVecino.aggregate({
-        where: {
-          unidadId: u.id,
-          estado: 'aprobado',
-          OR: [
-            { periodoAnio: { lt: Number(periodoAnio) } },
-            { periodoAnio: Number(periodoAnio), periodoMes: { lte: Number(periodoMes) } },
-          ],
-        },
-        _sum: { monto: true },
-      });
-      const deudaPrevia = Number(u.saldoAnteriorInicial || 0);
+      // Regla de Negocio: Recargo por mora sobre saldos deudores vencidos de períodos anteriores
+      // deuda_anterior_real = saldoAnteriorInicial + gastosPreviosProrrateados + cargosPrevios - pagosPreviosYMes
+      const [pagosHistoricos, cargosPrevios] = await Promise.all([
+        prisma.pagoVecino.aggregate({
+          where: {
+            unidadId: u.id,
+            estado: 'aprobado',
+            OR: [
+              { periodoAnio: { lt: Number(periodoAnio) } },
+              { periodoAnio: Number(periodoAnio), periodoMes: { lte: Number(periodoMes) } },
+            ],
+          },
+          _sum: { monto: true },
+        }),
+        prisma.cargoParticular.aggregate({
+          where: {
+            unidadId: u.id,
+            OR: [
+              { periodoAnio: { lt: Number(periodoAnio) } },
+              { periodoAnio: Number(periodoAnio), periodoMes: { lt: Number(periodoMes) } },
+            ],
+          },
+          _sum: { monto: true },
+        }),
+      ]);
+
+      const dPrevG = (totalGastosPreviosProrrateables * coef) / 100;
+      const deudaPreviaAcumulada =
+        Number(u.saldoAnteriorInicial || 0) +
+        dPrevG +
+        Number(cargosPrevios._sum.monto || 0);
       const pagosAprobados = Number(pagosHistoricos._sum.monto || 0);
-      const subtotalDeuda = deudaPrevia - pagosAprobados;
+      const subtotalDeuda = Math.round((deudaPreviaAcumulada - pagosAprobados) * 100) / 100;
+
+      const yaTieneCargoMora = cargosIndividuales.some(
+        (c: any) => c.unidadId === u.id && (c.concepto || '').toUpperCase().includes('MORA')
+      );
 
       let moraUf = 0;
-      if (subtotalDeuda > 0.01) {
-        moraUf = Math.round(subtotalDeuda * tasaMora);
+      if (!yaTieneCargoMora && subtotalDeuda > 0.01) {
+        moraUf = Math.round(subtotalDeuda * tasaMora * 100) / 100;
       }
 
-      const montoUfTotal = Math.max(0, montoUfOrd + montoUfExt + montoUfCargos + moraUf);
+      const montoUfTotal = Math.round(Math.max(0, subtotalDeuda + montoUfOrd + montoUfExt + montoUfCargos + moraUf) * 100) / 100;
 
       await prisma.expensa.upsert({
         where: {

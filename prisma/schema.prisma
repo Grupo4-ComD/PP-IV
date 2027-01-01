@@ -281,7 +281,7 @@ model LimpiezaRotativa {
 model Multa {
   id                  BigInt   @id @default(autoincrement())
   unidadIdInfractora  BigInt   @map("unidad_id_infractora")
-  monto               Decimal  @default(24000.00) @db.Decimal(12, 2)
+  monto               Decimal  @default(30000.00) @db.Decimal(12, 2)
   acreditadoAUnidadId BigInt?  @map("acreditado_a_unidad_id")
   fechaImputacion     DateTime @default(now()) @map("fecha_imputacion") @db.Timestamptz()
   motivo              String   @default("Incumplimiento de turno de limpieza rotativa") @db.VarChar(255)
@@ -393,10 +393,10 @@ model ConfiguracionConsorcio {
   id                       BigInt   @id @default(autoincrement())
   tasaInteresMora          Decimal  @default(7.00) @map("tasa_interes_mora") @db.Decimal(5, 2)
   comisionPasarelaMp       Decimal  @default(0.60) @map("comision_pasarela_mp") @db.Decimal(5, 2)
-  montoMultaLimpieza       Decimal  @default(24000.00) @map("monto_multa_limpieza") @db.Decimal(12, 2)
+  montoMultaLimpieza       Decimal  @default(30000.00) @map("monto_multa_limpieza") @db.Decimal(12, 2)
   umbralConsensoPorcentaje Decimal  @default(33.33) @map("umbral_consenso_porcentaje") @db.Decimal(5, 2)
   diasVencimientoExpensas  Int      @default(15) @map("dias_vencimiento_expensas")
-  montoFondoReserva        Decimal  @default(200000.00) @map("monto_fondo_reserva") @db.Decimal(12, 2)
+  montoFondoReserva        Decimal  @default(300000.00) @map("monto_fondo_reserva") @db.Decimal(12, 2)
   updatedAt                DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
   @@map("configuracion_consorcio")

@@ -228,8 +228,8 @@ export default function PdfExportButton({ unidad, expensa }: PdfExportProps) {
       doc.setFont("helvetica", "normal");
       doc.setTextColor(71, 85, 105);
       doc.text("• Consorcio Propietarios Calle 425", 14, finalY + 18);
-      doc.text("• CUIT: 30-11223344-9", 14, finalY + 23);
-      doc.text("• Alias: CONSORCIO.CALLE425", 14, finalY + 28);
+      doc.text("• Rodriguez Peña 1454, Santos Lugares • CUIT: 33-71167535-9", 14, finalY + 23);
+      doc.text("• Alias: consorciorpena1454", 14, finalY + 28);
 
       // 7. Pie Legal
       doc.setFontSize(7.5);

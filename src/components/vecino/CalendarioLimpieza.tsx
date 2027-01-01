@@ -51,7 +51,7 @@ const MESES = [
 export default function CalendarioLimpieza({
   turnos,
   miNumeroUf,
-  montoMulta = 24000,
+  montoMulta = 30000,
   onPedirPermuta,
   onReportarIncumplimiento,
 }: CalendarioLimpiezaProps) {

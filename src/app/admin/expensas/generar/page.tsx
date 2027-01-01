@@ -152,10 +152,10 @@ export default function GenerarExpensasPage() {
   }, [periodoMes, periodoAnio]);
 
   // Cálculos contables de la liquidación
-  // La reserva de fondo y cuotas especiales se liquidan como EXTRAORDINARIAS
+  // Solo los ajustes de caja ("AJUSTE") se excluyen del prorrateo; los gastos con "_sd" SÍ se prorratean.
   const gastosProrrateables = gastos.filter(g => {
     const con = (g.concepto || '').toUpperCase();
-    const esAjusteCaja = con.includes('AJUSTE') || con.includes('_SD');
+    const esAjusteCaja = con.includes('AJUSTE');
     return !esAjusteCaja && Number(g.monto) > 0;
   });
 

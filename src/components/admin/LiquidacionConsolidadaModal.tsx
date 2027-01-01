@@ -31,37 +31,48 @@ export interface DistribucionItem {
   total: number;
 }
 
-// Datos de respaldo con la contabilidad oficial de Octubre 2026
+// Datos de respaldo con la contabilidad oficial de Noviembre 2026
 const MOCK_DISTRIBUCION: DistribucionItem[] = [
-  { uf: 1, pisoDepto: "PB A", propietario: "Paula Administradora", porcentual: 7.60, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 12790.84, extraordinarias: 24320.00, cargos: 0.00, total: 37110.84 },
-  { uf: 2, pisoDepto: "PB B", propietario: "González, Mario", porcentual: 7.60, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 12790.84, extraordinarias: 24320.00, cargos: 0.00, total: 37110.84 },
-  { uf: 3, pisoDepto: "PB C", propietario: "Martínez, Laura", porcentual: 11.20, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 18849.66, extraordinarias: 35840.00, cargos: 0.00, total: 54689.66 },
-  { uf: 4, pisoDepto: "1° A", propietario: "Rodríguez, Carlos", porcentual: 9.20, deudaAnt: 155000.00, pagos: -200000.00, subtotal: -45000.00, ordinarias: 15483.65, extraordinarias: 29440.00, cargos: 0.00, total: -76.35 },
-  { uf: 5, pisoDepto: "1° B", propietario: "Fernández, Lucía", porcentual: 9.20, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 15483.65, extraordinarias: 29440.00, cargos: 0.00, total: 44923.65 },
-  { uf: 6, pisoDepto: "1° C", propietario: "López, Diego", porcentual: 9.50, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 15988.55, extraordinarias: 30400.00, cargos: 0.00, total: 46388.55 },
-  { uf: 7, pisoDepto: "2° A", propietario: "Sciulli, Guillermo", porcentual: 15.70, deudaAnt: 0.00, pagos: -90000.00, subtotal: -90000.00, ordinarias: 26423.18, extraordinarias: 50240.00, cargos: 0.00, total: -13336.82 },
-  { uf: 8, pisoDepto: "2° B", propietario: "Greco, Verónica", porcentual: 15.70, deudaAnt: 0.00, pagos: 0.00, subtotal: 0.00, ordinarias: 26423.18, extraordinarias: 50240.00, cargos: 0.00, total: 76663.18 },
-  { uf: 9, pisoDepto: "2° C", propietario: "Perea, Braian", porcentual: 14.30, deudaAnt: 0.00, pagos: -40929.00, subtotal: -40929.00, ordinarias: 24066.97, extraordinarias: 45760.00, cargos: 0.00, total: 28897.97 },
+  { uf: 1, pisoDepto: "PB A", propietario: "Maria Arce", porcentual: 7.60, deudaAnt: 62676.20, pagos: -62676.20, subtotal: 0.00, ordinarias: 15304.08, extraordinarias: 40094.62, cargos: 0.00, total: 55398.70 },
+  { uf: 2, pisoDepto: "PB B", propietario: "Ana Accorint", porcentual: 7.60, deudaAnt: 88267.24, pagos: -25626.19, subtotal: 62641.05, ordinarias: 15304.08, extraordinarias: 40094.62, cargos: 4384.87, total: 122424.62 },
+  { uf: 3, pisoDepto: "PB C", propietario: "Hector Rodriguez", porcentual: 11.20, deudaAnt: 204751.60, pagos: -204752.00, subtotal: -0.40, ordinarias: 22553.38, extraordinarias: 59086.81, cargos: 0.00, total: 81639.79 },
+  { uf: 4, pisoDepto: "1° A", propietario: "Yanina Candiota", porcentual: 9.20, deudaAnt: 149153.81, pagos: -60000.00, subtotal: 89153.81, ordinarias: 18525.99, extraordinarias: 48535.59, cargos: 6240.77, total: 162456.17 },
+  { uf: 5, pisoDepto: "1° B", propietario: "Daniel Duarte", porcentual: 9.20, deudaAnt: 85550.78, pagos: -85550.78, subtotal: 0.00, ordinarias: 18525.99, extraordinarias: 48535.59, cargos: 5988.55, total: 73050.14 },
+  { uf: 6, pisoDepto: "1° C", propietario: "Eduardo Casco", porcentual: 9.50, deudaAnt: 88345.25, pagos: -88550.78, subtotal: -205.53, ordinarias: 19130.10, extraordinarias: 50118.28, cargos: 30000.00, total: 99042.84 },
+  { uf: 7, pisoDepto: "2° A", propietario: "Claudio Gianesin", porcentual: 15.70, deudaAnt: 129202.15, pagos: -129202.15, subtotal: 0.00, ordinarias: 31615.00, extraordinarias: 82827.05, cargos: -4200.00, total: 110242.05 },
+  { uf: 8, pisoDepto: "2° B", propietario: "Guillermo Sciulli", porcentual: 15.70, deudaAnt: 34002.15, pagos: -34002.15, subtotal: 0.00, ordinarias: 31615.00, extraordinarias: 82827.05, cargos: -112000.00, total: 2442.05 },
+  { uf: 9, pisoDepto: "2° C", propietario: "Paula Svampa", porcentual: 14.30, deudaAnt: 156982.85, pagos: -157000.00, subtotal: -17.15, ordinarias: 28795.83, extraordinarias: 75441.19, cargos: 0.00, total: 104219.88 },
 ];
 
 const MOCK_ESTADO_CAJA = [
-  { tipo: "ingreso", detalle: "Cobro Unidad 7 - 2° A", ingresos: 90000.00, ordinarias: null, extraordinaria: null, saldo: 90000.00, nota: null },
-  { tipo: "ingreso", detalle: "Cobro Unidad 9 - 2° C", ingresos: 40929.00, ordinarias: null, extraordinaria: null, saldo: 130929.00, nota: null },
-  { tipo: "ingreso", detalle: "Cobro Unidad 4 - 1° A", ingresos: 200000.00, ordinarias: null, extraordinaria: null, saldo: 330929.00, nota: null },
-  { tipo: "egreso", detalle: "Factura Edesur - Espacios Comunes", ingresos: null, ordinarias: 45000.50, extraordinaria: null, saldo: 285928.50, nota: "Descuenta de caja" },
-  { tipo: "egreso", detalle: "Aysa - Agua Corriente", ingresos: null, ordinarias: 28300.00, extraordinaria: null, saldo: 257628.50, nota: "Descuenta de caja" },
-  { tipo: "egreso", detalle: "Gasto ordinario - test de integración", ingresos: null, ordinarias: 10000.00, extraordinaria: null, saldo: 247628.50, nota: "Descuenta de caja" },
-  { tipo: "egreso", detalle: "Reparación", ingresos: null, ordinarias: null, extraordinaria: 120000.00, saldo: 127628.50, nota: "Descuenta de caja" },
-  { tipo: "egreso", detalle: "Abono mantenimiento", ingresos: null, ordinarias: 85000.00, extraordinaria: null, saldo: 42628.50, nota: "Descuenta de caja" },
-  { tipo: "fondo", detalle: "Cuota Extra: Fondo de reserva (Fondo)", ingresos: null, ordinarias: null, extraordinaria: 200000.00, saldo: null, nota: "Cuota para juntar fondos de reserva y obras, no representa egreso de caja" },
+  { tipo: "saldo_anterior", detalle: "SALDO ANTERIOR ACUMULADO", ingresos: null, ordinarias: null, extraordinaria: null, saldo: 1788425.48, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 1 - PB A", ingresos: 62676.20, ordinarias: null, extraordinaria: null, saldo: 1851101.68, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 2 - PB B", ingresos: 25626.19, ordinarias: null, extraordinaria: null, saldo: 1876727.87, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 3 - PB C", ingresos: 204752.00, ordinarias: null, extraordinaria: null, saldo: 2081479.87, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 4 - 1° A", ingresos: 60000.00, ordinarias: null, extraordinaria: null, saldo: 2141479.87, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 5 - 1° B", ingresos: 85550.78, ordinarias: null, extraordinaria: null, saldo: 2227030.65, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 6 - 1° C", ingresos: 88550.78, ordinarias: null, extraordinaria: null, saldo: 2315581.43, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 7 - 2° A", ingresos: 129202.15, ordinarias: null, extraordinaria: null, saldo: 2444783.58, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 8 - 2° B", ingresos: 34002.15, ordinarias: null, extraordinaria: null, saldo: 2478785.73, nota: null },
+  { tipo: "ingreso", detalle: "Cobro Unidad 9 - 2° C", ingresos: 157000.00, ordinarias: null, extraordinaria: null, saldo: 2635785.73, nota: null },
+  { tipo: "egreso", detalle: "Limpieza 26-10 al 01-11 (Norma) - Dif. Aumento Nov", ingresos: null, ordinarias: 4200.00, extraordinaria: null, saldo: 2635785.73, nota: null },
+  { tipo: "egreso", detalle: "Internet", ingresos: null, ordinarias: 12000.00, extraordinaria: null, saldo: 2635785.73, nota: null },
+  { tipo: "egreso", detalle: "Limpieza 26-10 al 01-11 (Norma)", ingresos: null, ordinarias: 16800.00, extraordinaria: null, saldo: 2635785.73, nota: null },
+  { tipo: "egreso", detalle: "Aysa", ingresos: null, ordinarias: 145427.83, extraordinaria: null, saldo: 2490357.90, nota: null },
+  { tipo: "egreso", detalle: "Edenor", ingresos: null, ordinarias: 11927.44, extraordinaria: null, saldo: 2478430.46, nota: null },
+  { tipo: "egreso", detalle: "Seguro", ingresos: null, ordinarias: 5930.02, extraordinaria: null, saldo: 2472500.44, nota: null },
+  { tipo: "egreso", detalle: "Mario arreglo caño cisterna", ingresos: null, ordinarias: null, extraordinaria: 127560.80, saldo: 2344939.64, nota: null },
+  { tipo: "egreso", detalle: "Impuestos MP", ingresos: null, ordinarias: 5084.16, extraordinaria: null, saldo: 2339855.48, nota: null },
+  { tipo: "egreso", detalle: "Colocación Membrana 2B-2/3", ingresos: null, ordinarias: null, extraordinaria: 100000.00, saldo: 2339855.48, nota: null },
+  { tipo: "fondo", detalle: "Cuota Extra: Fondo de reserva (Fondo)", ingresos: null, ordinarias: null, extraordinaria: 300000.00, saldo: null, nota: "Cuota para juntar fondos de reserva y obras, no representa egreso de caja" },
 ];
 
 const MOCK_ESTADO_CAJA_TOTALES = {
-  saldoAnteriorAcumulado: 0.00,
-  totalIngresos: 330929.00,
-  totalOrdinarias: 168300.50,
-  totalExtraordinarias: 320000.00,
-  saldoFinal: 42628.50,
+  saldoAnteriorAcumulado: 1788425.48,
+  totalIngresos: 847360.25,
+  totalOrdinarias: 201369.45,
+  totalExtraordinarias: 527560.80,
+  saldoFinal: 2339855.48,
 };
 
 const formatMoney = (val: number | null | undefined): string => {
@@ -78,11 +89,11 @@ interface LiquidacionModalProps {
 export default function LiquidacionConsolidadaModal({
   isOpen,
   onClose,
-  periodo = "10 / 2026",
+  periodo = "11 / 2026",
 }: LiquidacionModalProps) {
   const [tabActiva, setTabActiva] = useState<"caja" | "distribucion">("caja");
   const [exportando, setExportando] = useState(false);
-  const [periodoSeleccionado, setPeriodoSeleccionado] = useState(periodo || "10 / 2026");
+  const [periodoSeleccionado, setPeriodoSeleccionado] = useState(periodo || "11 / 2026");
 
   useEffect(() => {
     if (periodo) {
@@ -161,6 +172,10 @@ export default function LiquidacionConsolidadaModal({
       doc.setFontSize(14);
       doc.setTextColor(15, 23, 42);
       doc.text("Consorcio de Propietarios Calle 425", 14, 18);
+      doc.setFontSize(8.5);
+      doc.setFont("helvetica", "normal");
+      doc.text("Rodriguez Peña 1454, Santos Lugares - CUIT: 33-71167535-9", 14, 24);
+      doc.setFont("helvetica", "bold");
 
       doc.setFontSize(13);
       doc.text("LIQUIDACIÓN DE EXPENSAS", 196, 18, { align: "right" });
@@ -289,7 +304,7 @@ export default function LiquidacionConsolidadaModal({
       doc.roundedRect(14, finalYPage2 + 8, 80, 12, 1, 1, "FD");
       doc.setFontSize(8.5);
       doc.setFont("helvetica", "bold");
-      doc.text("Alias para transferencia: CONSORCIO.CALLE425", 18, finalYPage2 + 15.5);
+      doc.text("Alias para transferencia: consorciorpena1454", 18, finalYPage2 + 15.5);
 
       // Firmas
       doc.setDrawColor(100, 116, 139);

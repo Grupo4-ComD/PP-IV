@@ -42,18 +42,47 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { concepto, monto, categoria, fechaGasto } = body;
+    const { concepto, monto, categoria, fechaGasto, periodo, periodoMes, periodoAnio } = body;
 
     if (!concepto || !monto) {
       return NextResponse.json({ error: 'Concepto y monto son requeridos' }, { status: 400 });
     }
+
+    let mesFinal = periodoMes ? Number(periodoMes) : null;
+    let anioFinal = periodoAnio ? Number(periodoAnio) : null;
+
+    if ((!mesFinal || !anioFinal) && typeof periodo === 'string' && periodo.includes('-')) {
+      const [anioStr, mesStr] = periodo.split('-');
+      anioFinal = Number(anioStr) || null;
+      mesFinal = Number(mesStr) || null;
+    }
+
+    let fechaFinal: Date;
+    if (fechaGasto) {
+      fechaFinal = new Date(fechaGasto);
+    } else if (anioFinal && mesFinal) {
+      const hoy = new Date();
+      if (hoy.getFullYear() === anioFinal && hoy.getMonth() + 1 === mesFinal) {
+        fechaFinal = hoy;
+      } else {
+        // Último día del período seleccionado para que siempre entre en el mes imputado
+        fechaFinal = new Date(Date.UTC(anioFinal, mesFinal, 0, 12, 0, 0));
+      }
+    } else {
+      fechaFinal = new Date();
+    }
+
+    if (!mesFinal) mesFinal = fechaFinal.getUTCMonth() + 1;
+    if (!anioFinal) anioFinal = fechaFinal.getUTCFullYear();
 
     const nuevoGasto = await prisma.gasto.create({
       data: {
         concepto,
         monto: Number(monto),
         categoria: (categoria as CategoriaGasto) || CategoriaGasto.ordinario,
-        fechaGasto: fechaGasto ? new Date(fechaGasto) : new Date(),
+        periodoMes: mesFinal,
+        periodoAnio: anioFinal,
+        fechaGasto: fechaFinal,
       }
     });
 

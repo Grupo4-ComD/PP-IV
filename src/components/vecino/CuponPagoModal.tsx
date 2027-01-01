@@ -63,11 +63,11 @@ export default function CuponPagoModal({
   if (!isOpen) return null;
 
   const cupon: CuponPagoData = {
-    mes: data?.mes || "10/2026",
+    mes: data?.mes || "11/2026",
     anio: data?.anio || 2026,
-    vencimiento: data?.vencimiento || "2026-10-15",
-    cuit: data?.cuit || "30-11223344-9",
-    propietario: data?.propietario || "Martínez, Laura",
+    vencimiento: data?.vencimiento || "2026-12-15",
+    cuit: data?.cuit || "33-71167535-9",
+    propietario: data?.propietario || "Hector Rodriguez",
     unidad: data?.unidad || "3 - PB C",
     coeficiente: data?.coeficiente || "11.20%",
     gastosOrdinarios: data?.gastosOrdinarios ?? 0,
@@ -76,7 +76,7 @@ export default function CuponPagoModal({
     pagoRegistrado: data?.pagoRegistrado ?? 0,
     cargosActuales: data?.cargosActuales ?? 0,
     totalPagar: data?.totalPagar ?? 0,
-    alias: data?.alias || "CONSORCIO.CALLE425",
+    alias: data?.alias || "consorciorpena1454",
   };
 
   const cargosPeriodoActual = cupon.gastosOrdinarios + cupon.gastosExtraordinarios + cupon.cargosActuales;

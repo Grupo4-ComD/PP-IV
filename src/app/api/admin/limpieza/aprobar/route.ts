@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 export async function PATCH(request: Request) {
   try {
     const body = await request.json();
-    const { limpiezaId, accion } = body; // accion: "aprobar" o "rechazar"
+    const { limpiezaId, accion, montoBonificacion } = body; // accion: "aprobar" o "rechazar"
 
     if (!limpiezaId) return NextResponse.json({ error: 'ID de limpieza requerido' }, { status: 400 });
 
@@ -17,22 +17,31 @@ export async function PATCH(request: Request) {
     if (!turno) return NextResponse.json({ error: 'Turno no encontrado' }, { status: 404 });
 
     const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
-    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 24000;
+    const montoMulta = config?.montoMultaLimpieza ? Number(config.montoMultaLimpieza) : 30000;
+    // Regla del consorcio: la bonificación al vecino suplente es menor a la multa (70% por defecto, ej. $21.000 sobre $30.000)
+    // para que no resulte indiferente limpiar que pagar la sanción.
+    const montoCreditoSustituta =
+      montoBonificacion != null && !isNaN(Number(montoBonificacion)) && Number(montoBonificacion) >= 0
+        ? Math.min(Number(montoBonificacion), montoMulta)
+        : Math.round(montoMulta * 0.7);
 
     const esDenuncia = Boolean(turno.unidadIdSustituta);
-    const now = new Date();
+    // Imputar al período en el que ocurrió el turno (no al mes de aprobación si se aprueba el día 1 del mes siguiente)
+    const fechaImputacionPeriodo = turno.semanaInicio ? new Date(turno.semanaInicio) : new Date();
+    const periodoMesImputacion = fechaImputacionPeriodo.getUTCMonth() + 1;
+    const periodoAnioImputacion = fechaImputacionPeriodo.getUTCFullYear();
 
     if (esDenuncia) {
       // Caso 1: Es una DENUNCIA de vecino con suplente
       if (accion === 'aprobar') {
         // La administradora valida la denuncia:
-        // Se aplica la multa a la infractora y se bonifica a la sustituta
+        // Se aplica la multa a la infractora y se bonifica a la sustituta con monto menor a la multa
         await prisma.multa.create({
           data: {
             unidadIdInfractora: turno.unidadIdAsignada,
             acreditadoAUnidadId: turno.unidadIdSustituta,
             monto: montoMulta,
-            motivo: 'Incumplimiento de turno de limpieza rotativa (Homologado por Admin)',
+            motivo: `Incumplimiento de turno de limpieza rotativa (Homologado por Admin - Bonificación suplente $${montoCreditoSustituta.toLocaleString('es-AR')})`,
           }
         });
 
@@ -42,20 +51,20 @@ export async function PATCH(request: Request) {
             unidadId: turno.unidadIdAsignada,
             concepto: 'Multa por incumplimiento limpieza rotativa',
             monto: montoMulta,
-            periodoMes: now.getMonth() + 1,
-            periodoAnio: now.getFullYear(),
+            periodoMes: periodoMesImputacion,
+            periodoAnio: periodoAnioImputacion,
           }
         });
 
-        // -montoMulta de compensación a la UF sustituta
-        if (turno.unidadIdSustituta) {
+        // -montoCreditoSustituta de compensación a la UF sustituta
+        if (turno.unidadIdSustituta && montoCreditoSustituta > 0) {
           await prisma.cargoParticular.create({
             data: {
               unidadId: turno.unidadIdSustituta,
               concepto: 'Bonificación por suplencia de limpieza',
-              monto: -montoMulta,
-              periodoMes: now.getMonth() + 1,
-              periodoAnio: now.getFullYear(),
+              monto: -montoCreditoSustituta,
+              periodoMes: periodoMesImputacion,
+              periodoAnio: periodoAnioImputacion,
             }
           });
         }
@@ -65,7 +74,7 @@ export async function PATCH(request: Request) {
           data: { estado: 'multado' }
         });
 
-        return NextResponse.json({ success: true, estado: 'multado' });
+        return NextResponse.json({ success: true, estado: 'multado', montoMulta, montoBonificacion: montoCreditoSustituta });
       } else {
         // La administradora DESESTIMA la denuncia
         await prisma.limpiezaRotativa.update({
@@ -100,8 +109,8 @@ export async function PATCH(request: Request) {
             unidadId: turno.unidadIdAsignada,
             concepto: 'Multa por incumplimiento limpieza rotativa',
             monto: montoMulta,
-            periodoMes: now.getMonth() + 1,
-            periodoAnio: now.getFullYear(),
+            periodoMes: periodoMesImputacion,
+            periodoAnio: periodoAnioImputacion,
           }
         });
 
@@ -110,7 +119,7 @@ export async function PATCH(request: Request) {
           data: { estado: 'multado' }
         });
 
-        return NextResponse.json({ success: true, estado: 'multado' });
+        return NextResponse.json({ success: true, estado: 'multado', montoMulta });
       }
     }
   } catch (error) {

@@ -32,13 +32,17 @@ export default function RegistrarGastoModal({ isOpen, onClose, onGastoExitoso }:
 
     setLoading(true);
     try {
+      const [anioStr, mesStr] = periodo ? periodo.split("-") : [];
       const res = await fetch("/api/gastos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concepto: finalConcepto,
           monto,
-          categoria: tipo === "A" ? "ordinario" : "extraordinario"
+          categoria: tipo === "A" ? "ordinario" : "extraordinario",
+          periodo,
+          periodoAnio: anioStr ? Number(anioStr) : undefined,
+          periodoMes: mesStr ? Number(mesStr) : undefined,
         })
       });
       

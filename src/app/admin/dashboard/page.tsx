@@ -63,7 +63,7 @@ export default function AdminDashboardPage() {
   const [alertasMantenimiento, setAlertasMantenimiento] = useState<{tipo: string, fechaUltimo: string, vencido: boolean}[]>([]);
 
   const [limpiezasPendientes, setLimpiezasPendientes] = useState<any[]>([]);
-  const [montoMulta, setMontoMulta] = useState<number>(24000);
+  const [montoMulta, setMontoMulta] = useState<number>(30000);
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
 
   const handleEliminarMovimiento = async (m: any) => {

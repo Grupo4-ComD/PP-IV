@@ -24,6 +24,10 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
         lte: fechaFin
       }
     },
+    orderBy: [
+      { fechaGasto: 'asc' },
+      { id: 'asc' }
+    ]
   });
 
   // 3. Separar gastos del mes por tipo de prorrateo
@@ -33,7 +37,9 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
 
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
-    const esAjusteCaja = con.includes('AJUSTE') || con.includes('_SD');
+    // Solo los registros con "AJUSTE" son ajustes contables de caja (no se prorratean).
+    // Los gastos marcados con "_sd" (sin descuento de caja) SÍ se prorratean, pero no restan saldo en caja.
+    const esAjusteCaja = con.includes('AJUSTE');
     if (!esAjusteCaja && Number(gasto.monto) > 0) {
       if (gasto.categoria === CategoriaGasto.ordinario && !con.includes('FONDO') && !con.includes('RESERVA')) {
         totalOrdinarias += Number(gasto.monto);
@@ -67,6 +73,10 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
   // 5. Obtener pagos del mes
   const pagosMes = await prisma.pagoVecino.findMany({
     where: { periodoMes, periodoAnio, estado: 'aprobado' },
+    orderBy: [
+      { unidadId: 'asc' },
+      { id: 'asc' }
+    ]
   });
 
   // 6. Obtener movimientos históricos para Deuda Anterior y Saldo de Caja Acumulado
@@ -92,12 +102,12 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
 
   gastosPrevios.forEach(g => {
     const con = (g.concepto || '').toUpperCase();
-    const esAjusteCaja = con.includes('AJUSTE') || con.includes('_SD');
+    const esAjusteCaja = con.includes('AJUSTE');
     if (!esAjusteCaja && Number(g.monto) > 0) {
       totalGastosPreviosProrrateables += Number(g.monto);
     }
     if (g.categoria !== CategoriaGasto.comision_pasarela) {
-      if (con.includes('AJUSTE')) {
+      if (esAjusteCaja) {
         egresosPreviosCaja += Number(g.monto);
       } else if (!con.includes('_SD')) {
         egresosPreviosCaja += Number(g.monto);
@@ -138,7 +148,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     
     const dPrevG = (totalGastosPreviosProrrateables * porcentual) / 100;
     const calcDeudaAnt = Number(unidad.saldoAnteriorInicial) + dPrevG + Number(cargosAnt._sum.monto || 0) - Number(pagosAnt._sum.monto || 0);
-    const deudaAnt = Math.round(Math.max(0, calcDeudaAnt) * 100) / 100;
+    const deudaAnt = Math.round(calcDeudaAnt * 100) / 100;
 
     // b) Pagos del mes actual para esta unidad
     const pagosUnidad = Math.round(pagosMes.filter(p => p.unidadId === unidad.id).reduce((sum, p) => sum + Number(p.monto), 0) * 100) / 100;
@@ -226,10 +236,9 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
 
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
-    const esAjusteCaja = con.includes('AJUSTE') || con.includes('_SD');
-    const seProrratea = !esAjusteCaja && Number(gasto.monto) > 0;
-
     const esAjuste = con.includes('AJUSTE');
+    const seProrratea = !esAjuste && Number(gasto.monto) > 0;
+
     if (gasto.categoria !== CategoriaGasto.comision_pasarela) {
       if (esAjuste) {
         saldoCajaActual -= Number(gasto.monto);
@@ -238,18 +247,18 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       }
     }
     
-    const conceptoLimpio = gasto.concepto.replace(/_sd|_SD/gi, '').trim();
+    const conceptoLimpio = gasto.concepto.replace(/\s*_sd\b/gi, '').trim();
 
     const esOrd = gasto.categoria === CategoriaGasto.ordinario && !con.includes('FONDO') && !con.includes('RESERVA');
     const esExt = (gasto.categoria === CategoriaGasto.extraordinario || gasto.categoria === CategoriaGasto.fondo_comun || con.includes('FONDO') || con.includes('RESERVA'));
 
     estadoCaja.push({
       tipo: gasto.categoria === CategoriaGasto.comision_pasarela ? "fondo" : (Number(gasto.monto) < 0 ? "ingreso" : "egreso"),
-      detalle: conceptoLimpio + (!seProrratea && Number(gasto.monto) > 0 ? ` ($ ${Number(gasto.monto).toLocaleString('es-AR')}) [AJUSTE CONTABLE]` : ''),
+      detalle: conceptoLimpio + (esAjuste && Number(gasto.monto) > 0 ? ` ($ ${Number(gasto.monto).toLocaleString('es-AR')}) [AJUSTE CONTABLE]` : ''),
       ingresos: Number(gasto.monto) < 0 ? Math.abs(Number(gasto.monto)) : null,
       ordinarias: (esOrd && seProrratea) ? Number(gasto.monto) : null,
       extraordinaria: (esExt && seProrratea) ? Number(gasto.monto) : null,
-      saldo: (gasto.categoria !== CategoriaGasto.comision_pasarela && (!con.includes('_SD') || esAjuste)) ? saldoCajaActual : null,
+      saldo: gasto.categoria !== CategoriaGasto.comision_pasarela ? Math.round(saldoCajaActual * 100) / 100 : null,
       nota: null
     });
   });

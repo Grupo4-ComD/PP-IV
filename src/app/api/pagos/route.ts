@@ -213,7 +213,7 @@ export async function POST(request: Request) {
             montoBruto: montoFinal,
             comisionMp: retencionMp,
             montoNetoAcreditado: montoNeto,
-            aliasDestino: 'CONSORCIO.CALLE425',
+            aliasDestino: 'consorciorpena1454',
           }
         : null;
 
@@ -232,7 +232,7 @@ export async function POST(request: Request) {
         montoNeto: montoNeto,
         estado: nuevoPago.estado,
         comprobanteUrl: nuevoPago.comprobanteUrl,
-        aliasDestino: 'CONSORCIO.CALLE425',
+        aliasDestino: 'consorciorpena1454',
       },
       reciboDigital,
     });
@@ -332,7 +332,7 @@ export async function PATCH(request: Request) {
             montoBruto: Number(pagoActualizado.montoBruto || pagoActualizado.monto),
             comisionMp: Number(pagoActualizado.retencionMp),
             montoNetoAcreditado: Number(pagoActualizado.montoNeto),
-            aliasDestino: 'CONSORCIO.CALLE425',
+            aliasDestino: 'consorciorpena1454',
           }
         : null;
 

@@ -43,7 +43,7 @@ export default function LimpiezaPage() {
 
   const [turnos, setTurnos] = useState<TurnoLimpieza[]>([]);
   const [miNumeroUf, setMiNumeroUf] = useState<number>(0);
-  const [montoMulta, setMontoMulta] = useState<number>(24000);
+  const [montoMulta, setMontoMulta] = useState<number>(30000);
   const [loading, setLoading] = useState(true);
   const [vista, setVista] = useState<"historial" | "actual" | "proximos">("actual");
   const [modoVisualizacion, setModoVisualizacion] = useState<"calendario" | "lista">("calendario");
@@ -140,7 +140,7 @@ export default function LimpiezaPage() {
         id: Date.now(),
         infractora: infractoraUf,
         sustituta: sustitutaUf,
-        monto: 24000,
+        monto: montoMulta,
         fecha: new Date().toLocaleDateString("es-AR"),
       };
 
