@@ -64,19 +64,15 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Proteger /admin
+    // Proteger /admin (solo administradores)
     if (isAdminRoute && !isAdmin) {
       const url = request.nextUrl.clone();
       url.pathname = '/vecino/dashboard';
       return NextResponse.redirect(url);
     }
 
-    // Proteger /vecino
-    if (isVecinoRoute && isAdmin) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/admin/dashboard';
-      return NextResponse.redirect(url);
-    }
+    // Los administradores que también son propietarios pueden acceder libremente a /vecino/*
+    // para consultar su propia unidad y alternar entre ambos paneles.
   }
 
   return supabaseResponse;

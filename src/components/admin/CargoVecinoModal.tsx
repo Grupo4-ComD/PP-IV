@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, UserPlus } from "lucide-react";
+import PeriodoSelect from "@/components/common/PeriodoSelect";
 
 interface Unidad {
   id: string;
@@ -26,9 +27,12 @@ export default function CargoVecinoModal({ isOpen, onClose, unidades, onCargoExi
 
   if (!isOpen) return null;
 
+  const montoNum = parseFloat(monto);
+  const esDescuento = !isNaN(montoNum) && montoNum < 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!unidadId || !concepto || !monto) return;
+    if (!unidadId || !concepto || !monto || isNaN(montoNum) || montoNum === 0) return;
     
     setLoading(true);
     try {
@@ -75,7 +79,12 @@ export default function CargoVecinoModal({ isOpen, onClose, unidades, onCargoExi
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Período</label>
-                <input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} required className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm" />
+                <PeriodoSelect
+                  value={periodo}
+                  onChange={setPeriodo}
+                  required
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-white cursor-pointer"
+                />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Unidad</label>
@@ -94,12 +103,46 @@ export default function CargoVecinoModal({ isOpen, onClose, unidades, onCargoExi
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Monto $</label>
-              <input type="number" step="0.01" min="0" placeholder="0.00" value={monto} onChange={(e) => setMonto(e.target.value)} required className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-mono" />
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Monto $ (negativo para descuento)
+                </label>
+                {monto !== "" && !isNaN(montoNum) && montoNum !== 0 && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      esDescuento
+                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                        : "bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300"
+                    }`}
+                  >
+                    {esDescuento ? "Descuento / Bonificación" : "Cargo / Recargo"}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Ej: 30000 o -12000"
+                value={monto}
+                onChange={(e) => setMonto(e.target.value)}
+                required
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-mono"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Ingresá un número positivo para sumar un cargo o negativo (ej. <span className="font-mono">-12000</span>) para aplicar un descuento.
+              </p>
             </div>
 
-            <button type="submit" disabled={loading} className="w-full py-3 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-xl shadow-md transition mt-4 disabled:opacity-50">
-              {loading ? "Aplicando..." : "Aplicar Cargo"}
+            <button
+              type="submit"
+              disabled={loading}
+              className={`w-full py-3 text-white font-bold rounded-xl shadow-md transition mt-4 disabled:opacity-50 ${
+                esDescuento
+                  ? "bg-emerald-600 hover:bg-emerald-500"
+                  : "bg-orange-600 hover:bg-orange-500"
+              }`}
+            >
+              {loading ? "Aplicando..." : esDescuento ? "Aplicar Descuento" : "Aplicar Cargo"}
             </button>
           </form>
         </div>

@@ -19,6 +19,7 @@ import {
   X,
   KeyRound,
   Sparkles,
+  ArrowLeftRight,
 } from "lucide-react";
 import CambiarPasswordModal from "@/components/common/CambiarPasswordModal";
 import ThemeToggle from "@/components/common/ThemeToggle";
@@ -33,6 +34,7 @@ export default function AdminSidebar() {
     email: "paula.admin@calle425.com",
     iniciales: "AD",
   });
+  const [miUnidadProp, setMiUnidadProp] = useState<{ numero_uf: number; piso_depto: string } | null>(null);
   const supabase = createClient();
 
   useEffect(() => {
@@ -49,6 +51,18 @@ export default function AdminSidebar() {
           : nombre.slice(0, 2).toUpperCase();
       setAdminProfile({ nombre, email, iniciales });
     });
+
+    fetch("/api/vecino/dashboard")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.unidad?.numero_uf) {
+          setMiUnidadProp({
+            numero_uf: Number(data.unidad.numero_uf),
+            piso_depto: data.unidad.piso_depto || "",
+          });
+        }
+      })
+      .catch(() => {});
   }, [supabase]);
 
   const handleLogout = async () => {
@@ -146,6 +160,29 @@ export default function AdminSidebar() {
               <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Gestión Central</p>
             </div>
           </div>
+
+          {/* Selector de Vista: Cambiar a Portal Propietario (solo si el admin tiene UF asignada) */}
+          {miUnidadProp && (
+            <Link
+              href="/vecino/dashboard"
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 transition shadow-xs"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold block leading-tight truncate">
+                    Vista Propietario
+                  </span>
+                  <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400 font-medium block truncate">
+                    UF {String(miUnidadProp.numero_uf).padStart(2, "0")} • {miUnidadProp.piso_depto}
+                  </span>
+                </div>
+              </div>
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+            </Link>
+          )}
 
           {/* Menú de Navegación con Active State */}
           <nav className="space-y-1.5" aria-label="Navegación del Administrador">

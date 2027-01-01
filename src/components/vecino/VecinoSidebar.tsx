@@ -20,6 +20,7 @@ import {
   Menu,
   X,
   KeyRound,
+  ArrowLeftRight,
 } from "lucide-react";
 
 interface VecinoSidebarProps {
@@ -54,6 +55,22 @@ export default function VecinoSidebar({ unidad, usuario }: VecinoSidebarProps) {
 
   const [localUnidad, setLocalUnidad] = useState(unidad);
   const [localUsuario, setLocalUsuario] = useState(usuario);
+  const [esAdmin, setEsAdmin] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      const role = user.user_metadata?.rol || "";
+      const email = user.email || "";
+      if (role === "admin" || email.toLowerCase().includes("admin")) {
+        setEsAdmin(true);
+      }
+    });
+  }, [supabase]);
+
+  useEffect(() => {
+    if (localUsuario?.rol === "admin") setEsAdmin(true);
+  }, [localUsuario]);
 
   useEffect(() => {
     if (unidad) setLocalUnidad(unidad);
@@ -156,6 +173,29 @@ export default function VecinoSidebar({ unidad, usuario }: VecinoSidebarProps) {
               </p>
             </div>
           </div>
+
+          {/* Selector de Vista: Volver al Panel Admin (solo visible para administradores) */}
+          {esAdmin && (
+            <Link
+              href="/admin/dashboard"
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 transition shadow-xs"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold block leading-tight truncate">
+                    Panel Administrador
+                  </span>
+                  <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400 font-medium block truncate">
+                    Volver a gestión central
+                  </span>
+                </div>
+              </div>
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+            </Link>
+          )}
 
           {/* Tarjeta de UF de Residente */}
           <div className="bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 shadow-xs backdrop-blur-xs">

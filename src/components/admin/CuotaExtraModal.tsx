@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, Users } from "lucide-react";
+import PeriodoSelect from "@/components/common/PeriodoSelect";
 
 interface CuotaExtraModalProps {
   isOpen: boolean;
@@ -68,7 +69,12 @@ export default function CuotaExtraModal({ isOpen, onClose, onCuotaExitosa }: Cuo
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Período</label>
-              <input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} required className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm" />
+              <PeriodoSelect
+                value={periodo}
+                onChange={setPeriodo}
+                required
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-white cursor-pointer"
+              />
             </div>
             
             <div>

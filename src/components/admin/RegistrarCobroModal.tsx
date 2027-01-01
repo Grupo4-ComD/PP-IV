@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { X, DollarSign, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import PeriodoSelect from "@/components/common/PeriodoSelect";
 
 interface UnidadBase {
   id: string;
@@ -144,12 +145,11 @@ export default function RegistrarCobroModal({ isOpen, onClose, unidades, onCobro
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
                 Período Imputado
               </label>
-              <input
-                type="month"
+              <PeriodoSelect
                 value={periodo}
-                onChange={(e) => setPeriodo(e.target.value)}
+                onChange={setPeriodo}
                 disabled={loading || success}
-                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
               />
             </div>
 

@@ -24,8 +24,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const { unidadId, concepto, monto, periodo } = await request.json();
-    if (!unidadId || !concepto || !monto || !periodo) {
-      return NextResponse.json({ error: 'Faltan datos requeridos' }, { status: 400 });
+    const montoNum = Number(monto);
+    if (!unidadId || !concepto || !periodo || monto === '' || monto === null || monto === undefined || isNaN(montoNum) || montoNum === 0) {
+      return NextResponse.json({ error: 'Faltan datos requeridos o monto inválido (puede ser positivo para cargo o negativo para descuento)' }, { status: 400 });
     }
 
     const [anio, mes] = periodo.split('-');
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
       data: {
         unidadId: BigInt(unidadId),
         concepto,
-        monto: Number(monto),
+        monto: montoNum,
         periodoMes: Number(mes),
         periodoAnio: Number(anio)
       }

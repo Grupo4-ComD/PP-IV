@@ -350,12 +350,15 @@ export default function GenerarExpensasPage() {
             </div>
             <div>
               <label className="text-[10px] text-slate-400 font-semibold block mb-1">Año</label>
-              <input
-                type="number"
+              <select
                 value={periodoAnio}
                 onChange={(e) => setPeriodoAnio(parseInt(e.target.value))}
-                className="w-24 h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              />
+                className="w-24 h-9 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+              >
+                {[new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1].map((anioOpt) => (
+                  <option key={anioOpt} value={anioOpt}>{anioOpt}</option>
+                ))}
+              </select>
             </div>
             <div className="ml-2 pl-4 border-l border-slate-200 dark:border-slate-800">
               <label className="text-[10px] text-slate-400 font-semibold block mb-1">

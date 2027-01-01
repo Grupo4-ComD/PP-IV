@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import PeriodoSelect from "@/components/common/PeriodoSelect";
 
 export interface DistribucionItem {
   uf: number;
@@ -354,16 +355,12 @@ export default function LiquidacionConsolidadaModal({
               </h3>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-xs text-slate-500 font-medium">Período:</span>
-                <select
+                <PeriodoSelect
                   value={periodoSeleccionado}
-                  onChange={(e) => setPeriodoSeleccionado(e.target.value)}
+                  onChange={setPeriodoSeleccionado}
+                  format="MM / YYYY"
                   className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-lg px-2 py-0.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                >
-                  <option value="10 / 2026">10 / 2026 (Octubre)</option>
-                  <option value="09 / 2026">09 / 2026 (Septiembre)</option>
-                  <option value="08 / 2026">08 / 2026 (Agosto)</option>
-                  <option value="07 / 2026">07 / 2026 (Julio)</option>
-                </select>
+                />
                 <span className="text-xs text-slate-400">• {distribucion.length} Unidades Funcionales</span>
                 {usandoMock && <span className="ml-1 text-amber-500 font-medium text-xs">(Modo Prueba)</span>}
               </div>
