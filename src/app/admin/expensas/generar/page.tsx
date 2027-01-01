@@ -294,9 +294,7 @@ export default function GenerarExpensasPage() {
     } catch (err: any) {
       setErrorMsg(err?.message || "Ocurrió un error al emitir la liquidación.");
     } finally {
-      if (!showOverrideModal) {
-        setSubmitting(false);
-      }
+      setSubmitting(false);
     }
   };
 
