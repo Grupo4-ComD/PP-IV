@@ -25,11 +25,12 @@ export async function POST(request: Request) {
     // 2. Obtener parámetros
     const { periodoMes, periodoAnio, fechaVencimiento, forceOverride = false } = await request.json();
 
-    // 2.0 Cargar configuración del consorcio (mora, comisión MP, vencimiento, etc.)
+    // 2.0 Cargar configuración del consorcio (mora, comisión MP, fondo de reserva, vencimiento, etc.)
     const config = await prisma.configuracionConsorcio.findFirst({ where: { id: 1 } });
     const tasaMoraPorc = config?.tasaInteresMora != null ? Number(config.tasaInteresMora) : 7;
     const tasaMora = tasaMoraPorc / 100;
     const tasaMp = config?.comisionPasarelaMp != null ? Number(config.comisionPasarelaMp) / 100 : 0.006;
+    const montoFondoReservaConfig = config?.montoFondoReserva != null ? Number(config.montoFondoReserva) : 300000;
 
     // 2.0.1 Resolver fecha de vencimiento a mes vencido según configuración si no fue provista manualmente
     let fechaVencFinal = fechaVencimiento;
@@ -151,12 +152,58 @@ export async function POST(request: Request) {
     }
 
     // Cargos del período según periodoMes y periodoAnio
-    const cargos = await prisma.cargoParticular.findMany({
+    let cargos = await prisma.cargoParticular.findMany({
       where: {
         periodoMes: mesNum,
         periodoAnio: anioNum,
       },
     });
+
+    // 3.2 Generar o actualizar automáticamente la Cuota Extra de Fondo de Reserva (según Configuración, ej. $300.000)
+    const CONCEPTO_FONDO_RESERVA = 'Cuota Extra: Fondo de reserva (Fondo)';
+    const cargosFondoExistentes = cargos.filter((c) => {
+      const con = (c.concepto || '').toUpperCase();
+      return con.includes('FONDO') || con.includes('RESERVA');
+    });
+
+    if (montoFondoReservaConfig > 0) {
+      if (cargosFondoExistentes.length === 0) {
+        // No estaba cargado aún: distribuirlo automáticamente entre todas las UFs por coeficiente
+        await prisma.cargoParticular.createMany({
+          data: unidades.map((u) => ({
+            unidadId: u.id,
+            concepto: CONCEPTO_FONDO_RESERVA,
+            monto: Math.round(montoFondoReservaConfig * (Number(u.coeficienteProrrateo) / 100) * 100) / 100,
+            periodoMes: mesNum,
+            periodoAnio: anioNum,
+          })),
+        });
+        cargos = await prisma.cargoParticular.findMany({
+          where: { periodoMes: mesNum, periodoAnio: anioNum },
+        });
+      } else if (
+        cargosFondoExistentes.every((c) => c.concepto === CONCEPTO_FONDO_RESERVA) &&
+        cargosFondoExistentes.length === unidades.length
+      ) {
+        // Si ya existía el generado automáticamente, sincronizar sus importes con el valor actual de Configuración
+        await Promise.all(
+          cargosFondoExistentes.map((c) => {
+            const u = unidades.find((un) => un.id === c.unidadId);
+            if (!u) return Promise.resolve();
+            const nuevoMonto =
+              Math.round(montoFondoReservaConfig * (Number(u.coeficienteProrrateo) / 100) * 100) / 100;
+            if (Number(c.monto) === nuevoMonto) return Promise.resolve();
+            return prisma.cargoParticular.update({
+              where: { id: c.id },
+              data: { monto: nuevoMonto },
+            });
+          })
+        );
+        cargos = await prisma.cargoParticular.findMany({
+          where: { periodoMes: mesNum, periodoAnio: anioNum },
+        });
+      }
+    }
 
     // 4. Cálculos del Motor de Prorrateo
     // Solo se excluyen del prorrateo los ajustes contables de caja ("AJUSTE").
@@ -380,8 +427,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       impuestosMp: totalRetencionMp,
+      fondoReserva: totalCargosFondoReserva,
       morasGeneradas,
-      message: `Liquidación emitida correctamente. Impuestos MP: $${totalRetencionMp.toLocaleString('es-AR', { minimumFractionDigits: 2 })} • Intereses por mora aplicados: ${morasGeneradas} UF(s).`,
+      message: `Liquidación emitida correctamente. Fondo de Reserva: $${totalCargosFondoReserva.toLocaleString('es-AR', { minimumFractionDigits: 2 })} • Impuestos MP: $${totalRetencionMp.toLocaleString('es-AR', { minimumFractionDigits: 2 })} • Intereses por mora: ${morasGeneradas} UF(s).`,
     });
   } catch (error) {
     console.error("Emitir error:", error);
