@@ -199,21 +199,33 @@ export async function exportarCronogramaLimpiezaPdf(
     typeof window !== "undefined" &&
     window.location?.origin &&
     !window.location.hostname.includes("localhost")
-      ? ` (${window.location.origin})`
+      ? window.location.origin
       : "";
   const box3Y = box2Y + 22;
+  const box3H = portalUrl ? 15.5 : 11;
   doc.setFillColor(238, 242, 255);
   doc.setDrawColor(199, 210, 254);
-  doc.roundedRect(14, box3Y, 182, 11, 2, 2, "FD");
+  doc.roundedRect(14, box3Y, 182, box3H, 2, 2, "FD");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.6);
   doc.setTextColor(67, 56, 202);
   doc.text(
-    `Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas y turnos desde la web${portalUrl}.`,
+    "Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas y turnos desde la web.",
     105,
-    box3Y + 6.8,
+    box3Y + 6,
     { align: "center", maxWidth: 174 }
   );
+  if (portalUrl) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(37, 99, 235);
+    const linkW = doc.getTextWidth(portalUrl);
+    const linkX = 105 - linkW / 2;
+    doc.textWithLink(portalUrl, linkX, box3Y + 12, { url: portalUrl });
+    doc.setDrawColor(37, 99, 235);
+    doc.setLineWidth(0.2);
+    doc.line(linkX, box3Y + 12.8, linkX + linkW, box3Y + 12.8);
+  }
 
   // Pie de página
   const fechaEmision = new Date().toLocaleDateString("es-AR");

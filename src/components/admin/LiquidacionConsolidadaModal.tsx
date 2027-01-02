@@ -570,7 +570,7 @@ export default function LiquidacionConsolidadaModal({
       }
 
       // Verificar espacio disponible antes del recuadro de pago y firmas
-      if (cursorY > 218) {
+      if (cursorY > 212) {
         doc.addPage("portrait");
         drawInstitutionalHeader(`Vencimiento: ${fechaVencStr}`);
         cursorY = 30;
@@ -580,12 +580,12 @@ export default function LiquidacionConsolidadaModal({
         typeof window !== "undefined" &&
         window.location?.origin &&
         !window.location.hostname.includes("localhost")
-          ? ` (${window.location.origin})`
+          ? window.location.origin
           : "";
 
       // Recuadro destacado de Datos de Pago y Vencimiento
       const payBoxY = cursorY + 7;
-      const payBoxH = 29;
+      const payBoxH = portalUrl ? 33.5 : 28.5;
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(203, 213, 225);
       doc.setLineWidth(0.35);
@@ -627,17 +627,30 @@ export default function LiquidacionConsolidadaModal({
       doc.setLineWidth(0.2);
       doc.line(20, payBoxY + 19.5, 192, payBoxY + 19.5);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(7.4);
+      doc.setFontSize(7.5);
       doc.setTextColor(67, 56, 202);
       doc.text(
-        `Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas desde la web${portalUrl}.`,
+        "Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas desde la web.",
         20,
-        payBoxY + 25,
+        payBoxY + 24.5,
         { maxWidth: 172 }
       );
+      if (portalUrl) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text("Ingresar en:", 20, payBoxY + 30);
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(37, 99, 235);
+        doc.textWithLink(portalUrl, 36.5, payBoxY + 30, { url: portalUrl });
+        const linkW = doc.getTextWidth(portalUrl);
+        doc.setDrawColor(37, 99, 235);
+        doc.setLineWidth(0.2);
+        doc.line(36.5, payBoxY + 30.8, 36.5 + linkW, payBoxY + 30.8);
+      }
 
       // Firmas
-      const firmasY = Math.min(payBoxY + payBoxH + 18, 266);
+      const firmasY = Math.min(payBoxY + payBoxH + 17, 266);
       doc.setDrawColor(148, 163, 184);
       doc.setLineWidth(0.35);
       doc.line(30, firmasY, 85, firmasY);
