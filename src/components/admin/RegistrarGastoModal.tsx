@@ -52,6 +52,8 @@ export default function RegistrarGastoModal({ isOpen, onClose, onGastoExitoso }:
         onClose();
         setConcepto("");
         setMonto("");
+        setUsaFondo(false);
+        setNoRestaCaja(false);
       } else {
         alert("Error al registrar gasto");
       }

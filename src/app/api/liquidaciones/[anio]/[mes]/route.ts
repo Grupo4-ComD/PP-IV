@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { generarLiquidacionConsolidada } from '@/lib/liquidaciones';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(
   request: Request,
   props: { params: Promise<{ anio: string; mes: string }> }

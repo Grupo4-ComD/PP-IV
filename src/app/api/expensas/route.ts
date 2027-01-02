@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
@@ -20,6 +21,8 @@ export async function GET() {
       periodo_mes: e.periodoMes,
       periodo_anio: e.periodoAnio,
       monto_ordinario: Number(e.montoOrdinario),
+      monto_extraordinario: Number(e.montoExtraordinario),
+      monto_cargos: Number(e.montoCargos),
       recargo_mora: Number(e.recargoMora),
       total_pagar: Number(e.totalPagar),
       fecha_vencimiento: e.fechaVencimiento.toISOString().split('T')[0],

@@ -281,7 +281,7 @@ export default function EstadoCuentaCard({
           gastosExtraordinarios: expensa.monto_extraordinario ?? 0,
           deudaAnterior: expensa.deuda_anterior ?? 0,
           pagoRegistrado: expensa.pago_registrado ?? 0,
-          cargosActuales: expensa.monto_cargos ?? 0,
+          cargosActuales: (expensa.monto_cargos ?? 0) + (expensa.recargo_mora ?? 0),
           totalPagar: expensa.total_pagar,
         }}
       />

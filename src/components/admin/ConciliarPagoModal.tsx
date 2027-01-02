@@ -84,23 +84,101 @@ export default function ConciliarPagoModal({
     async function buscarPago() {
       try {
         const res = await fetch(
-          `/api/pagos?unidadId=${currentExpensa.unidad_id}&periodoMes=${currentExpensa.periodo_mes}&periodoAnio=${currentExpensa.periodo_anio}`
+          `/api/pagos?unidadId=${currentExpensa.unidad_id}`,
+          { cache: "no-store" }
         );
         if (res.ok) {
-          const pagos = await res.json();
-          if (pagos && pagos.length > 0) {
-            setPagoId(pagos[0].id);
-            setPagoReal(pagos[0]);
-            setMontoAjustado(Number(pagos[0].monto_bruto || pagos[0].monto || currentExpensa.total_pagar));
-            if (pagos[0].estado === "aprobado") {
+          const todosPagos: any[] = await res.json();
+          const mesExp = Number(currentExpensa.periodo_mes);
+          const anioExp = Number(currentExpensa.periodo_anio);
+          const mesSig = mesExp === 12 ? 1 : mesExp + 1;
+          const anioSig = mesExp === 12 ? anioExp + 1 : anioExp;
+
+          const pagosMismoPeriodo = todosPagos.filter(
+            (p) => Number(p.periodo_mes) === mesExp && Number(p.periodo_anio) === anioExp
+          );
+          const pagosPeriodoSig = todosPagos.filter(
+            (p) => Number(p.periodo_mes) === mesSig && Number(p.periodo_anio) === anioSig
+          );
+
+          // 1. Si está en verificación, priorizar pago pendiente
+          if (currentExpensa.estado === "en_verificacion") {
+            const pendiente =
+              pagosMismoPeriodo.find((p) => p.estado === "pendiente") ||
+              pagosPeriodoSig.find((p) => p.estado === "pendiente") ||
+              todosPagos.find((p) => p.estado === "pendiente");
+            if (pendiente) {
+              setPagoId(pendiente.id);
+              setPagoReal(pendiente);
+              setMontoAjustado(Number(pendiente.monto_bruto || pendiente.monto || currentExpensa.total_pagar));
+              return;
+            }
+          }
+
+          // 2. Si ya está pagada, buscar el pago aprobado correspondiente:
+          //    a) Primero por coincidencia de fecha_pago con created_at (±10 min) para soportar cobros a mes vencido
+          //    b) Luego pagos aprobados del mismo período
+          //    c) Luego pagos aprobados del período siguiente (mes vencido)
+          const aprobados = todosPagos.filter((p) => p.estado === "aprobado");
+          let pagoPrincipal: any | null = null;
+          let pagosDelMismoCobro: any[] = [];
+
+          if (currentExpensa.fecha_pago && aprobados.length > 0) {
+            const tsExpensaPago = new Date(currentExpensa.fecha_pago).getTime();
+            const matchPorTimestamp = aprobados.find((p) => {
+              const tsPago = new Date(p.created_at).getTime();
+              return Math.abs(tsPago - tsExpensaPago) <= 10 * 60 * 1000;
+            });
+            if (matchPorTimestamp) {
+              pagoPrincipal = matchPorTimestamp;
+              pagosDelMismoCobro = aprobados.filter(
+                (p) =>
+                  Number(p.periodo_mes) === Number(matchPorTimestamp.periodo_mes) &&
+                  Number(p.periodo_anio) === Number(matchPorTimestamp.periodo_anio)
+              );
+            }
+          }
+
+          if (!pagoPrincipal) {
+            const aprobadosMismo = pagosMismoPeriodo.filter((p) => p.estado === "aprobado");
+            const aprobadosSig = pagosPeriodoSig.filter((p) => p.estado === "aprobado");
+            if (aprobadosMismo.length > 0) {
+              pagoPrincipal = aprobadosMismo[0];
+              pagosDelMismoCobro = aprobadosMismo;
+            } else if (currentExpensa.estado === "pagado" && aprobadosSig.length > 0) {
+              pagoPrincipal = aprobadosSig[0];
+              pagosDelMismoCobro = aprobadosSig;
+            } else if (pagosMismoPeriodo.length > 0) {
+              pagoPrincipal = pagosMismoPeriodo[0];
+              pagosDelMismoCobro = [pagosMismoPeriodo[0]];
+            }
+          }
+
+          if (pagoPrincipal) {
+            const sumaBruto = Math.round(
+              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
+            ) / 100;
+            const sumaRetencion = Math.round(
+              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.retencion_mp || 0), 0) * 100
+            ) / 100;
+            const sumaNeto = Math.round(
+              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.monto_neto || 0), 0) * 100
+            ) / 100;
+
+            setPagoId(pagoPrincipal.id);
+            setPagoReal(pagoPrincipal);
+            setMontoAjustado(sumaBruto || Number(currentExpensa.total_pagar));
+
+            if (pagoPrincipal.estado === "aprobado") {
               setReciboDigital({
-                reciboNumero: `REC-${pagos[0].periodo_anio}${String(pagos[0].periodo_mes).padStart(2, "0")}-${String(pagos[0].id).padStart(4, "0")}`,
-                fechaEmision: pagos[0].created_at || new Date().toISOString(),
+                reciboNumero: `REC-${pagoPrincipal.periodo_anio}${String(pagoPrincipal.periodo_mes).padStart(2, "0")}-${String(pagoPrincipal.id).padStart(4, "0")}`,
+                fechaEmision: pagoPrincipal.fecha_pago || pagoPrincipal.created_at || new Date().toISOString(),
                 unidad: `UF ${currentExpensa.unidades?.numero_uf || currentExpensa.unidad_id} - ${currentExpensa.unidades?.piso_depto || ""}`,
                 propietario: currentExpensa.unidades?.propietario_nombre || "",
-                montoBruto: pagos[0].monto_bruto || pagos[0].monto,
-                comisionMp: pagos[0].retencion_mp,
-                montoNetoAcreditado: pagos[0].monto_neto,
+                montoBruto: sumaBruto,
+                comisionMp: sumaRetencion,
+                montoNetoAcreditado: sumaNeto,
+                cantidadPagos: pagosDelMismoCobro.length,
                 aliasDestino: "consorciorpena1454",
               });
             }
@@ -121,14 +199,16 @@ export default function ConciliarPagoModal({
 
   if (!isOpen || !expensa) return null;
 
+  const totalExpensa = Number(expensa.total_pagar) || 0;
   const montoBruto = Number(
     reciboDigital?.montoBruto ??
     (montoAjustado !== "" && !isNaN(Number(montoAjustado))
       ? Number(montoAjustado)
-      : (pagoReal ? (pagoReal.monto_bruto || pagoReal.monto) : expensa.total_pagar || 0))
+      : (pagoReal ? (pagoReal.monto_bruto || pagoReal.monto) : totalExpensa))
   );
   const comisionMp = Number(reciboDigital?.comisionMp ?? (montoBruto * (tasaMpPorc / 100)).toFixed(2));
   const montoNeto = Number(reciboDigital?.montoNetoAcreditado ?? (montoBruto - comisionMp).toFixed(2));
+  const diferenciaPago = Math.round((montoBruto - totalExpensa) * 100) / 100;
   const comprobanteEfectivo = expensa.comprobante_url || pagoReal?.comprobante_url;
   const mesesNombres = [
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -220,7 +300,7 @@ export default function ConciliarPagoModal({
       doc.setFontSize(9);
       doc.setFont("helvetica", "normal");
       doc.setTextColor(100, 116, 139);
-      doc.text("Rodriguez Peña 1454, Santos Lugares • CUIT: 33-71167535-9 • Administradora Paula", 20, 32);
+      doc.text("Rodriguez Peña 1454, Santos Lugares • CUIT: 33-71167535-9", 20, 32);
 
       doc.setDrawColor(226, 232, 240);
       doc.line(20, 36, 190, 36);
@@ -231,10 +311,14 @@ export default function ConciliarPagoModal({
       doc.setTextColor(5, 150, 105);
       doc.text("RECIBO OFICIAL DE COBRANZA", 20, 46);
 
+      const fechaReciboStr = reciboDigital?.fechaEmision
+        ? new Date(reciboDigital.fechaEmision).toLocaleDateString("es-AR")
+        : new Date().toLocaleDateString("es-AR");
+
       doc.setFontSize(10);
       doc.setTextColor(15, 23, 42);
-      doc.text(`N°: ${reciboDigital?.reciboNumero || "REC-2026-0001"}`, 140, 46);
-      doc.text(`Fecha: ${new Date().toLocaleDateString("es-AR")}`, 140, 52);
+      doc.text(`N°: ${reciboDigital?.reciboNumero || `REC-${expensa.periodo_anio}${String(expensa.periodo_mes).padStart(2, "0")}-0001`}`, 140, 46);
+      doc.text(`Fecha: ${fechaReciboStr}`, 140, 52);
 
       // Datos de la Unidad
       autoTable(doc, {
@@ -246,7 +330,7 @@ export default function ConciliarPagoModal({
           ["Propietario / Residente:", `${expensa.unidades?.propietario_nombre || "—"}`],
           ["Período Liquidado:", `${nombreMes} ${expensa.periodo_anio}`],
           ["Alias de Pago:", "consorciorpena1454 (Mercado Pago / CVU)"],
-          ["Estado de Cobranza:", "CONCILIADO Y ACREDITADO"],
+          ["Estado de Cobranza:", diferenciaPago < -0.01 ? "PAGO PARCIAL ACREDITADO" : "CONCILIADO Y ACREDITADO"],
         ],
       });
 
@@ -257,19 +341,30 @@ export default function ConciliarPagoModal({
         theme: "striped",
         headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 9, fontStyle: "bold" },
         styles: { fontSize: 9, cellPadding: 3 },
+        columnStyles: {
+          0: { cellWidth: 120 },
+          1: { cellWidth: 50, halign: "right", fontStyle: "bold" },
+        },
         body: (() => {
+          const fmt = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           const rows: (string | number)[][] = [
-            ["Monto Bruto Transferido por el Vecino", `$ ${montoBruto.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`],
-            [`Deducción Pasarela Mercado Pago (${tasaMpPorc}%)`, `- $ ${comisionMp.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`],
-            ["Monto Neto Acreditado a la Cuenta del Consorcio", `$ ${montoNeto.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`],
+            [`Total Expensa del Período (${nombreMes} ${expensa.periodo_anio})`, `$ ${fmt(totalExpensa)}`],
+            ["Monto Bruto Transferido por el Vecino", `$ ${fmt(montoBruto)}`],
+            [`Deducción Pasarela Mercado Pago (${tasaMpPorc}%)`, `- $ ${fmt(comisionMp)}`],
+            ["Monto Neto Acreditado a la Cuenta del Consorcio", `$ ${fmt(montoNeto)}`],
           ];
-          if (montoBruto > Number(expensa.total_pagar)) {
-            const saldoFavor = Math.round((montoBruto - 155000 - Number(expensa.total_pagar)) * 100) / 100;
+          if (diferenciaPago > 0.01) {
             rows.push(
-              ["  • Imputado a Deuda Anterior Acumulada", "$ 155.000,00"],
-              ["  • Imputado a Expensas del Mes en Curso", `$ ${Number(expensa.total_pagar).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`],
-              ["  • Saldo a Favor Acreditado para Próximo Período", `- $ ${Math.abs(saldoFavor).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`]
+              ["  • Imputado a Expensa del Período", `$ ${fmt(totalExpensa)}`],
+              ["  • Saldo a Favor Acreditado para Próximo Período", `$ ${fmt(diferenciaPago)}`]
             );
+          } else if (diferenciaPago < -0.01) {
+            rows.push(
+              ["  • Imputado a Cuenta de Expensa del Período", `$ ${fmt(montoBruto)}`],
+              ["  • Saldo Pendiente Restante", `$ ${fmt(Math.abs(diferenciaPago))}`]
+            );
+          } else {
+            rows.push(["  • Saldo Pendiente Restante", "$ 0,00 (Cancelado)"]);
           }
           return rows;
         })(),
@@ -352,37 +447,59 @@ export default function ConciliarPagoModal({
                 </span>
               </div>
               <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                El cobro fue verificado y acreditado en la cuenta del consorcio con la deducción del 0,6% de Mercado Pago.
+                El cobro fue verificado y acreditado en la cuenta del consorcio con la deducción del {tasaMpPorc}% de Mercado Pago.
               </p>
             </div>
 
             {/* Desglose */}
             <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs space-y-2">
               <div className="flex justify-between">
+                <span className="text-slate-500">Total Expensa ({nombreMes} {expensa.periodo_anio}):</span>
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  ${totalExpensa.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-slate-500">Monto Bruto Transferido:</span>
                 <span className="font-mono font-bold">${montoBruto.toLocaleString("es-AR", { minimumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-amber-600">
-                <span>Comisión Mercado Pago (0,6%):</span>
+                <span>Comisión Mercado Pago ({tasaMpPorc}%):</span>
                 <span className="font-mono font-bold">-${comisionMp.toLocaleString("es-AR", { minimumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between border-t border-slate-200 dark:border-slate-800 pt-2 font-semibold text-emerald-600">
                 <span>Neto Acreditado en Caja:</span>
                 <span className="font-mono font-bold text-sm">${montoNeto.toLocaleString("es-AR", { minimumFractionDigits: 2 })}</span>
               </div>
-              {montoBruto > Number(expensa.total_pagar) && (
+              {diferenciaPago > 0.01 && (
                 <div className="mt-2.5 pt-2 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
                   <div className="flex justify-between">
-                    <span>Imputado a Deuda Anterior:</span>
-                    <span className="font-mono font-medium text-slate-700 dark:text-slate-300">$155.000,00</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Imputado a Expensas del Mes:</span>
-                    <span className="font-mono font-medium text-slate-700 dark:text-slate-300">${Number(expensa.total_pagar).toLocaleString("es-AR", { minimumFractionDigits: 2 })}</span>
+                    <span>Imputado a Expensa del Período:</span>
+                    <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                      ${totalExpensa.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                    </span>
                   </div>
                   <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400 pt-0.5">
                     <span>Saldo a favor para próx. período:</span>
-                    <span className="font-mono">-${Math.abs(Math.round((montoBruto - 155000 - Number(expensa.total_pagar)) * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2 })}</span>
+                    <span className="font-mono">
+                      ${diferenciaPago.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {diferenciaPago < -0.01 && (
+                <div className="mt-2.5 pt-2 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-amber-700 dark:text-amber-400 space-y-1">
+                  <div className="flex justify-between">
+                    <span>Imputado a Cuenta de Expensa:</span>
+                    <span className="font-mono font-medium">
+                      ${montoBruto.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between font-bold pt-0.5">
+                    <span>Saldo pendiente restante:</span>
+                    <span className="font-mono">
+                      ${Math.abs(diferenciaPago).toLocaleString("es-AR", { minimumFractionDigits: 2 })}
+                    </span>
                   </div>
                 </div>
               )}

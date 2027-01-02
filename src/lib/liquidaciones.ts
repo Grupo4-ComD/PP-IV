@@ -34,6 +34,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
   // La reserva de fondo y cuotas especiales se liquidan como EXTRAORDINARIAS
   let totalOrdinarias = 0;
   let totalExtraordinarias = 0;
+  let totalUsoFondo = 0;
 
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
@@ -42,7 +43,9 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     // - "_SD": gasto sin descuento de caja (SÍ se prorratea en expensas, no descuenta de caja).
     const esAjusteCaja = con.includes('AJUSTE');
     const esUsoFondo = con.includes('[FONDO]');
-    if (!esAjusteCaja && !esUsoFondo && Number(gasto.monto) > 0) {
+    if (!esAjusteCaja && esUsoFondo && Number(gasto.monto) > 0) {
+      totalUsoFondo += Number(gasto.monto);
+    } else if (!esAjusteCaja && !esUsoFondo && Number(gasto.monto) > 0) {
       if (gasto.categoria === CategoriaGasto.ordinario && !con.includes('FONDO') && !con.includes('RESERVA')) {
         totalOrdinarias += Number(gasto.monto);
       } else if (gasto.categoria === CategoriaGasto.extraordinario || gasto.categoria === CategoriaGasto.fondo_comun || con.includes('FONDO') || con.includes('RESERVA')) {
@@ -218,6 +221,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       ingresos: null,
       ordinarias: null,
       extraordinaria: null,
+      usoFondo: null,
       saldo: saldoCajaActual,
       nota: null
     });
@@ -232,6 +236,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       ingresos: Number(pago.monto),
       ordinarias: null,
       extraordinaria: null,
+      usoFondo: null,
       saldo: saldoCajaActual,
       nota: null
     });
@@ -240,7 +245,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
     const esAjuste = con.includes('AJUSTE');
-    const esUsoFondo = con.includes('[FONDO]');
+    const esUsoFondo = !esAjuste && con.includes('[FONDO]') && Number(gasto.monto) > 0;
     const seProrratea = !esAjuste && !esUsoFondo && Number(gasto.monto) > 0;
 
     if (gasto.categoria !== CategoriaGasto.comision_pasarela) {
@@ -260,18 +265,23 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     const esExt = (gasto.categoria === CategoriaGasto.extraordinario || gasto.categoria === CategoriaGasto.fondo_comun || con.includes('FONDO') || con.includes('RESERVA'));
 
     let detalleFinal = conceptoLimpio;
-    if (esUsoFondo && Number(gasto.monto) > 0) {
-      detalleFinal = `${conceptoLimpio} — Uso Fondo Reserva (-$ ${Number(gasto.monto).toLocaleString('es-AR', { minimumFractionDigits: 2 })})`;
-    } else if (esAjuste && Number(gasto.monto) > 0) {
+    if (esAjuste && Number(gasto.monto) > 0) {
       detalleFinal = `${conceptoLimpio} ($ ${Number(gasto.monto).toLocaleString('es-AR', { minimumFractionDigits: 2 })}) [AJUSTE CONTABLE]`;
     }
 
     estadoCaja.push({
-      tipo: gasto.categoria === CategoriaGasto.comision_pasarela ? "fondo" : (Number(gasto.monto) < 0 ? "ingreso" : "egreso"),
+      tipo: esUsoFondo
+        ? "uso_fondo"
+        : gasto.categoria === CategoriaGasto.comision_pasarela
+        ? "fondo"
+        : Number(gasto.monto) < 0
+        ? "ingreso"
+        : "egreso",
       detalle: detalleFinal,
       ingresos: Number(gasto.monto) < 0 ? Math.abs(Number(gasto.monto)) : null,
       ordinarias: (esOrd && seProrratea) ? Number(gasto.monto) : null,
       extraordinaria: (esExt && seProrratea) ? Number(gasto.monto) : null,
+      usoFondo: esUsoFondo ? Number(gasto.monto) : null,
       saldo: gasto.categoria !== CategoriaGasto.comision_pasarela ? Math.round(saldoCajaActual * 100) / 100 : null,
       nota: esUsoFondo ? "Abonado con Fondo de Reserva: descuenta de caja, no se cobra en expensas." : null
     });
@@ -285,6 +295,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       ingresos: null,
       ordinarias: null,
       extraordinaria: totalFondoReservaCargos,
+      usoFondo: null,
       saldo: null,
       nota: "Cuota para junta de fondos de reserva y obras, no representa egreso de caja general.",
     });
@@ -297,6 +308,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       ingresos: null,
       ordinarias: null,
       extraordinaria: totalCuotasExtraCargos,
+      usoFondo: null,
       saldo: null,
       nota: "Cuota recaudada para obras extraordinarias.",
     });
@@ -341,6 +353,7 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       totalIngresos: pagosMes.reduce((s, p) => s + Number(p.monto), 0),
       totalOrdinarias: totalOrdinarias,
       totalExtraordinarias: totalExtraordinarias + totalFondoReservaCargos + totalCuotasExtraCargos,
+      totalUsoFondo: Math.round(totalUsoFondo * 100) / 100,
       saldoFinal: saldoCajaActual,
     }
   };

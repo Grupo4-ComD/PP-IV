@@ -133,11 +133,11 @@ export default function PdfExportButton({ unidad, expensa }: PdfExportProps) {
         ]);
       }
 
-      if (expensa.monto_cargos && expensa.monto_cargos > 0) {
+      if (expensa.monto_cargos && expensa.monto_cargos !== 0) {
         tableData.push([
           String(itemIndex++),
-          "Cargos Particulares del Período",
-          `$ ${expensa.monto_cargos.toLocaleString("es-AR", { minimumFractionDigits: 2 })}`,
+          expensa.monto_cargos < 0 ? "Descuentos / Bonificaciones del Período" : "Cargos Particulares del Período",
+          `${expensa.monto_cargos < 0 ? "- " : ""}$ ${Math.abs(expensa.monto_cargos).toLocaleString("es-AR", { minimumFractionDigits: 2 })}`,
         ]);
       }
 

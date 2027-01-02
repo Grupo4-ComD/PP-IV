@@ -73,6 +73,7 @@ const MOCK_ESTADO_CAJA_TOTALES = {
   totalIngresos: 847360.25,
   totalOrdinarias: 201369.45,
   totalExtraordinarias: 527560.80,
+  totalUsoFondo: 0,
   saldoFinal: 2339855.48,
 };
 
@@ -123,7 +124,7 @@ export default function LiquidacionConsolidadaModal({
           const mes = mesStr ? mesStr.trim() : "11";
           const anio = anioStr ? anioStr.trim() : "2026";
 
-          const res = await fetch(`/api/liquidaciones/${anio}/${mes}`);
+          const res = await fetch(`/api/liquidaciones/${anio}/${mes}`, { cache: "no-store" });
           if (res.ok) {
             const data = await res.json();
             if (data.distribucion && data.distribucion.length > 0) {
@@ -313,13 +314,22 @@ export default function LiquidacionConsolidadaModal({
       const bodyCaja: any[] = estadoCajaItems.map((item) => {
         const isSaldoAnt = item.tipo === "saldo_anterior";
         const isFondo = item.tipo === "fondo";
+        const isUsoFondo = item.tipo === "uso_fondo";
+        const rowFill = isSaldoAnt
+          ? [241, 245, 249]
+          : isFondo
+          ? [239, 246, 255]
+          : isUsoFondo
+          ? [255, 251, 235]
+          : undefined;
+
         return [
           {
             content: item.detalle,
             styles: {
               fontStyle: isSaldoAnt ? "bold" : isFondo ? "italic" : "normal",
-              textColor: isFondo ? [30, 64, 175] : [15, 23, 42],
-              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+              textColor: isFondo ? [30, 64, 175] : isUsoFondo ? [146, 64, 14] : [15, 23, 42],
+              fillColor: rowFill,
             },
           },
           {
@@ -327,14 +337,14 @@ export default function LiquidacionConsolidadaModal({
             styles: {
               textColor: [5, 150, 105],
               fontStyle: "bold",
-              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+              fillColor: rowFill,
             },
           },
           {
             content: item.ordinarias ? formatMoney(item.ordinarias) : "",
             styles: {
               textColor: [190, 18, 60],
-              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+              fillColor: rowFill,
             },
           },
           {
@@ -342,7 +352,15 @@ export default function LiquidacionConsolidadaModal({
             styles: {
               textColor: isFondo ? [30, 64, 175] : [190, 18, 60],
               fontStyle: isFondo ? "italic" : "normal",
-              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+              fillColor: rowFill,
+            },
+          },
+          {
+            content: item.usoFondo ? formatMoney(item.usoFondo) : "",
+            styles: {
+              textColor: [180, 83, 9],
+              fontStyle: item.usoFondo ? "bold" : "normal",
+              fillColor: rowFill,
             },
           },
           {
@@ -355,7 +373,7 @@ export default function LiquidacionConsolidadaModal({
             styles: {
               fontStyle: "bold",
               textColor: isFondo ? [100, 116, 139] : [15, 23, 42],
-              fillColor: isSaldoAnt ? [241, 245, 249] : isFondo ? [239, 246, 255] : undefined,
+              fillColor: rowFill,
             },
           },
         ];
@@ -367,18 +385,19 @@ export default function LiquidacionConsolidadaModal({
         { content: formatMoney(totalIng), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [110, 231, 183] } },
         { content: formatMoney(totalesCaja.totalOrdinarias), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [253, 164, 175] } },
         { content: formatMoney(totalesCaja.totalExtraordinarias), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [253, 164, 175] } },
+        { content: formatMoney(totalesCaja.totalUsoFondo ?? 0), styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [252, 211, 77] } },
         { content: `$ ${formatMoney(saldoFin)}`, styles: { fontStyle: "bold", fillColor: [30, 41, 59], textColor: [255, 255, 255] } },
       ]);
 
       autoTable(doc, {
         startY: 52.5,
         margin: { left: 14, right: 14, bottom: 18 },
-        head: [["DETALLE / MOVIMIENTO", "INGRESOS ($)", "ORDINARIAS ($)", "EXTRAORD. ($)", "SALDO ($)"]],
+        head: [["DETALLE / MOVIMIENTO", "INGRESOS ($)", "ORDINARIAS ($)", "EXTRAORD. ($)", "USO FONDO ($)", "SALDO ($)"]],
         body: bodyCaja,
         theme: "grid",
         styles: {
-          fontSize: 7.5,
-          cellPadding: 2,
+          fontSize: 7.2,
+          cellPadding: 1.9,
           lineColor: [226, 232, 240],
           lineWidth: 0.2,
           valign: "middle",
@@ -388,16 +407,17 @@ export default function LiquidacionConsolidadaModal({
           fillColor: [241, 245, 249],
           textColor: [15, 23, 42],
           fontStyle: "bold",
-          fontSize: 7.2,
+          fontSize: 6.8,
           lineColor: [148, 163, 184],
           lineWidth: 0.25,
         },
         columnStyles: {
-          0: { cellWidth: 74 },
-          1: { cellWidth: 26, halign: "right" },
-          2: { cellWidth: 26, halign: "right" },
-          3: { cellWidth: 26, halign: "right" },
-          4: { cellWidth: 30, halign: "right" },
+          0: { cellWidth: 62 },
+          1: { cellWidth: 23, halign: "right" },
+          2: { cellWidth: 23, halign: "right" },
+          3: { cellWidth: 23, halign: "right" },
+          4: { cellWidth: 23, halign: "right" },
+          5: { cellWidth: 28, halign: "right" },
         },
       });
 
@@ -791,9 +811,12 @@ export default function LiquidacionConsolidadaModal({
                 <p>
                   • <strong>Fondo de Reserva:</strong> Cuota para juntar fondos de obras, no representa egreso de caja general.
                 </p>
+                <p>
+                  • <strong>Uso Fondo:</strong> Gasto abonado con el Fondo de Reserva; descuenta del saldo en caja, pero no se cobra en las expensas.
+                </p>
               </div>
 
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-xs">
                 <table className="w-full text-left">
                   <thead className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800">
                     <tr>
@@ -801,6 +824,7 @@ export default function LiquidacionConsolidadaModal({
                       <th className="p-2.5 text-right text-emerald-600">Ingresos</th>
                       <th className="p-2.5 text-right">Ordinarias</th>
                       <th className="p-2.5 text-right">Extraordinaria</th>
+                      <th className="p-2.5 text-right text-amber-600 dark:text-amber-400">Uso Fondo</th>
                       <th className="p-2.5 text-right">Saldo en Caja</th>
                     </tr>
                   </thead>
@@ -808,10 +832,11 @@ export default function LiquidacionConsolidadaModal({
                     {estadoCajaItems.map((item, idx) => (
                       <tr
                         key={idx}
-                        className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/30 ${item.tipo === "recupero" || item.tipo === "fondo"
+                        className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/30 ${
+                          item.tipo === "recupero" || item.tipo === "fondo" || item.tipo === "uso_fondo"
                             ? "bg-amber-50/30 dark:bg-amber-950/15"
                             : ""
-                          }`}
+                        }`}
                       >
                         <td className="p-2.5">
                           <div className="flex flex-col">
@@ -834,6 +859,9 @@ export default function LiquidacionConsolidadaModal({
                         <td className="p-2.5 text-right text-indigo-600 dark:text-indigo-400 font-mono font-medium">
                           {item.extraordinaria ? `$${formatMoney(item.extraordinaria)}` : "-"}
                         </td>
+                        <td className="p-2.5 text-right text-amber-700 dark:text-amber-400 font-mono font-semibold">
+                          {item.usoFondo ? `$${formatMoney(item.usoFondo)}` : "-"}
+                        </td>
                         <td className="p-2.5 text-right font-mono font-semibold text-slate-900 dark:text-white">
                           {item.saldo !== null ? `$${formatMoney(item.saldo)}` : "-"}
                         </td>
@@ -849,6 +877,9 @@ export default function LiquidacionConsolidadaModal({
                       </td>
                       <td className="p-2.5 text-right text-indigo-600 dark:text-indigo-400 font-mono">
                         ${formatMoney(totalesCaja.totalExtraordinarias)}
+                      </td>
+                      <td className="p-2.5 text-right text-amber-700 dark:text-amber-400 font-mono">
+                        ${formatMoney(totalesCaja.totalUsoFondo ?? 0)}
                       </td>
                       <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-mono font-extrabold text-sm">
                         ${formatMoney(totalesCaja.saldoFinal)}
