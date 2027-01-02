@@ -50,10 +50,34 @@ export default function ConciliarPagoModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pagoId, setPagoId] = useState<string | null>(null);
   const [pagoReal, setPagoReal] = useState<any | null>(null);
+  const [pagosLista, setPagosLista] = useState<any[]>([]);
   const [montoAjustado, setMontoAjustado] = useState<number | string>("");
   const [reciboDigital, setReciboDigital] = useState<any | null>(null);
   const [imgError, setImgError] = useState(false);
   const [tasaMpPorc, setTasaMpPorc] = useState<number>(0.6);
+
+  const seleccionarPago = (pago: any, currentExp: ConciliarExpensaData) => {
+    const bruto = Number(pago.monto_bruto || pago.monto || currentExp.total_pagar);
+    const retencion = Number(pago.retencion_mp ?? (bruto * (tasaMpPorc / 100)).toFixed(2));
+    const neto = Number(pago.monto_neto ?? (bruto - retencion).toFixed(2));
+    setPagoId(pago.id);
+    setPagoReal(pago);
+    setMontoAjustado(bruto);
+    if (pago.estado === "aprobado") {
+      setReciboDigital({
+        reciboNumero: `REC-${pago.periodo_anio}${String(pago.periodo_mes).padStart(2, "0")}-${String(pago.id).padStart(4, "0")}`,
+        fechaEmision: pago.fecha_pago || pago.created_at || new Date().toISOString(),
+        unidad: `UF ${currentExp.unidades?.numero_uf || currentExp.unidad_id} - ${currentExp.unidades?.piso_depto || ""}`,
+        propietario: currentExp.unidades?.propietario_nombre || "",
+        montoBruto: bruto,
+        comisionMp: retencion,
+        montoNetoAcreditado: neto,
+        aliasDestino: "consorciorpena1454",
+      });
+    } else {
+      setReciboDigital(null);
+    }
+  };
 
   useEffect(() => {
     fetch("/api/configuracion")
@@ -73,6 +97,7 @@ export default function ConciliarPagoModal({
       setErrorMsg(null);
       setPagoId(null);
       setPagoReal(null);
+      setPagosLista([]);
       setMontoAjustado("");
       setImgError(false);
       return;
@@ -90,43 +115,21 @@ export default function ConciliarPagoModal({
         if (res.ok) {
           const pagos: any[] = await res.json();
           if (pagos && pagos.length > 0) {
+            setPagosLista(pagos);
             const aprobados = pagos.filter((p) => p.estado === "aprobado");
             const pagoPrincipal = aprobados.length > 0 ? aprobados[0] : pagos[0];
-            const grupo = aprobados.length > 0 ? aprobados : [pagos[0]];
-
-            const sumaBruto = Math.round(
-              grupo.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
-            ) / 100;
-            const sumaRetencion = Math.round(
-              grupo.reduce((acc, p) => acc + Number(p.retencion_mp || 0), 0) * 100
-            ) / 100;
-            const sumaNeto = Math.round(
-              grupo.reduce((acc, p) => acc + Number(p.monto_neto || 0), 0) * 100
-            ) / 100;
-
-            setPagoId(pagoPrincipal.id);
-            setPagoReal(pagoPrincipal);
-            setMontoAjustado(sumaBruto || Number(currentExpensa.total_pagar));
-            if (pagoPrincipal.estado === "aprobado") {
-              setReciboDigital({
-                reciboNumero: `REC-${pagoPrincipal.periodo_anio}${String(pagoPrincipal.periodo_mes).padStart(2, "0")}-${String(pagoPrincipal.id).padStart(4, "0")}`,
-                fechaEmision: pagoPrincipal.fecha_pago || pagoPrincipal.created_at || new Date().toISOString(),
-                unidad: `UF ${currentExpensa.unidades?.numero_uf || currentExpensa.unidad_id} - ${currentExpensa.unidades?.piso_depto || ""}`,
-                propietario: currentExpensa.unidades?.propietario_nombre || "",
-                montoBruto: sumaBruto,
-                comisionMp: sumaRetencion,
-                montoNetoAcreditado: sumaNeto,
-                aliasDestino: "consorciorpena1454",
-              });
-            }
+            seleccionarPago(pagoPrincipal, currentExpensa);
           } else {
+            setPagosLista([]);
             setMontoAjustado(Number(currentExpensa.total_pagar));
           }
         } else {
+          setPagosLista([]);
           setMontoAjustado(Number(currentExpensa.total_pagar));
         }
       } catch (err) {
         console.warn("Error buscando pago asociado:", err);
+        setPagosLista([]);
         setMontoAjustado(Number(currentExpensa.total_pagar));
       }
     }
@@ -393,6 +396,34 @@ export default function ConciliarPagoModal({
                 El cobro fue verificado y acreditado en la cuenta del consorcio con la deducción del {tasaMpPorc}% de Mercado Pago.
               </p>
             </div>
+
+            {/* Selector cuando hay más de un pago en el mismo período */}
+            {pagosLista.length > 1 && (
+              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs space-y-1.5">
+                <label className="block font-semibold text-amber-800 dark:text-amber-300">
+                  Este período tiene {pagosLista.length} pagos registrados. Elegí el recibo a emitir:
+                </label>
+                <select
+                  value={pagoId || ""}
+                  onChange={(e) => {
+                    const elegido = pagosLista.find((p) => String(p.id) === e.target.value);
+                    if (elegido && expensa) seleccionarPago(elegido, expensa);
+                  }}
+                  className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-xs font-mono text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  {pagosLista.map((p) => {
+                    const f = p.fecha_pago
+                      ? p.fecha_pago.split("-").reverse().join("/")
+                      : new Date(p.created_at).toLocaleDateString("es-AR");
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {f} — ${Number(p.monto_bruto || p.monto).toLocaleString("es-AR", { minimumFractionDigits: 2 })} ({p.estado})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             {/* Desglose */}
             <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs space-y-2">
