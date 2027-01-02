@@ -84,91 +84,29 @@ export default function ConciliarPagoModal({
     async function buscarPago() {
       try {
         const res = await fetch(
-          `/api/pagos?unidadId=${currentExpensa.unidad_id}`,
+          `/api/pagos?unidadId=${currentExpensa.unidad_id}&periodoMes=${currentExpensa.periodo_mes}&periodoAnio=${currentExpensa.periodo_anio}`,
           { cache: "no-store" }
         );
         if (res.ok) {
-          const todosPagos: any[] = await res.json();
-          const mesExp = Number(currentExpensa.periodo_mes);
-          const anioExp = Number(currentExpensa.periodo_anio);
-          const mesSig = mesExp === 12 ? 1 : mesExp + 1;
-          const anioSig = mesExp === 12 ? anioExp + 1 : anioExp;
+          const pagos: any[] = await res.json();
+          if (pagos && pagos.length > 0) {
+            const aprobados = pagos.filter((p) => p.estado === "aprobado");
+            const pagoPrincipal = aprobados.length > 0 ? aprobados[0] : pagos[0];
+            const grupo = aprobados.length > 0 ? aprobados : [pagos[0]];
 
-          const pagosMismoPeriodo = todosPagos.filter(
-            (p) => Number(p.periodo_mes) === mesExp && Number(p.periodo_anio) === anioExp
-          );
-          const pagosPeriodoSig = todosPagos.filter(
-            (p) => Number(p.periodo_mes) === mesSig && Number(p.periodo_anio) === anioSig
-          );
-
-          // 1. Si está en verificación, priorizar pago pendiente
-          if (currentExpensa.estado === "en_verificacion") {
-            const pendiente =
-              pagosMismoPeriodo.find((p) => p.estado === "pendiente") ||
-              pagosPeriodoSig.find((p) => p.estado === "pendiente") ||
-              todosPagos.find((p) => p.estado === "pendiente");
-            if (pendiente) {
-              setPagoId(pendiente.id);
-              setPagoReal(pendiente);
-              setMontoAjustado(Number(pendiente.monto_bruto || pendiente.monto || currentExpensa.total_pagar));
-              return;
-            }
-          }
-
-          // 2. Si ya está pagada, buscar el pago aprobado correspondiente:
-          //    a) Primero por coincidencia de fecha_pago con created_at (±10 min) para soportar cobros a mes vencido
-          //    b) Luego pagos aprobados del mismo período
-          //    c) Luego pagos aprobados del período siguiente (mes vencido)
-          const aprobados = todosPagos.filter((p) => p.estado === "aprobado");
-          let pagoPrincipal: any | null = null;
-          let pagosDelMismoCobro: any[] = [];
-
-          if (currentExpensa.fecha_pago && aprobados.length > 0) {
-            const tsExpensaPago = new Date(currentExpensa.fecha_pago).getTime();
-            const matchPorTimestamp = aprobados.find((p) => {
-              const tsPago = new Date(p.created_at).getTime();
-              return Math.abs(tsPago - tsExpensaPago) <= 10 * 60 * 1000;
-            });
-            if (matchPorTimestamp) {
-              pagoPrincipal = matchPorTimestamp;
-              pagosDelMismoCobro = aprobados.filter(
-                (p) =>
-                  Number(p.periodo_mes) === Number(matchPorTimestamp.periodo_mes) &&
-                  Number(p.periodo_anio) === Number(matchPorTimestamp.periodo_anio)
-              );
-            }
-          }
-
-          if (!pagoPrincipal) {
-            const aprobadosMismo = pagosMismoPeriodo.filter((p) => p.estado === "aprobado");
-            const aprobadosSig = pagosPeriodoSig.filter((p) => p.estado === "aprobado");
-            if (aprobadosMismo.length > 0) {
-              pagoPrincipal = aprobadosMismo[0];
-              pagosDelMismoCobro = aprobadosMismo;
-            } else if (currentExpensa.estado === "pagado" && aprobadosSig.length > 0) {
-              pagoPrincipal = aprobadosSig[0];
-              pagosDelMismoCobro = aprobadosSig;
-            } else if (pagosMismoPeriodo.length > 0) {
-              pagoPrincipal = pagosMismoPeriodo[0];
-              pagosDelMismoCobro = [pagosMismoPeriodo[0]];
-            }
-          }
-
-          if (pagoPrincipal) {
             const sumaBruto = Math.round(
-              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
+              grupo.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
             ) / 100;
             const sumaRetencion = Math.round(
-              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.retencion_mp || 0), 0) * 100
+              grupo.reduce((acc, p) => acc + Number(p.retencion_mp || 0), 0) * 100
             ) / 100;
             const sumaNeto = Math.round(
-              pagosDelMismoCobro.reduce((acc, p) => acc + Number(p.monto_neto || 0), 0) * 100
+              grupo.reduce((acc, p) => acc + Number(p.monto_neto || 0), 0) * 100
             ) / 100;
 
             setPagoId(pagoPrincipal.id);
             setPagoReal(pagoPrincipal);
             setMontoAjustado(sumaBruto || Number(currentExpensa.total_pagar));
-
             if (pagoPrincipal.estado === "aprobado") {
               setReciboDigital({
                 reciboNumero: `REC-${pagoPrincipal.periodo_anio}${String(pagoPrincipal.periodo_mes).padStart(2, "0")}-${String(pagoPrincipal.id).padStart(4, "0")}`,
@@ -178,7 +116,6 @@ export default function ConciliarPagoModal({
                 montoBruto: sumaBruto,
                 comisionMp: sumaRetencion,
                 montoNetoAcreditado: sumaNeto,
-                cantidadPagos: pagosDelMismoCobro.length,
                 aliasDestino: "consorciorpena1454",
               });
             }
@@ -311,9 +248,15 @@ export default function ConciliarPagoModal({
       doc.setTextColor(5, 150, 105);
       doc.text("RECIBO OFICIAL DE COBRANZA", 20, 46);
 
-      const fechaReciboStr = reciboDigital?.fechaEmision
-        ? new Date(reciboDigital.fechaEmision).toLocaleDateString("es-AR")
-        : new Date().toLocaleDateString("es-AR");
+      const fechaReciboStr = (() => {
+        const raw = reciboDigital?.fechaEmision;
+        if (!raw) return new Date().toLocaleDateString("es-AR");
+        if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          const [y, m, d] = raw.split("-");
+          return `${d}/${m}/${y}`;
+        }
+        return new Date(raw).toLocaleDateString("es-AR");
+      })();
 
       doc.setFontSize(10);
       doc.setTextColor(15, 23, 42);

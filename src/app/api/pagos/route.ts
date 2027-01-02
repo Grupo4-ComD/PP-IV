@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { PrismaClient, EstadoPago, EstadoExpensa } from '@prisma/client';
 
 const prisma = new PrismaClient();
+export const dynamic = 'force-dynamic';
 
 // Tasa de comisión de Mercado Pago parametrizada en Configuración (por defecto 0.6% = 0.006)
 async function getTasaComisionMp(): Promise<number> {
