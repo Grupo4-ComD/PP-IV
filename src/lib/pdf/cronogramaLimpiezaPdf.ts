@@ -206,13 +206,13 @@ export async function exportarCronogramaLimpiezaPdf(
   doc.setDrawColor(199, 210, 254);
   doc.roundedRect(14, box3Y, 182, 11, 2, 2, "FD");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
+  doc.setFontSize(7.6);
   doc.setTextColor(67, 56, 202);
   doc.text(
-    `Portal Web del Consorcio: Pida sus credenciales a la administración para controlar sus expensas y turnos desde la web${portalUrl}.`,
+    `Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas y turnos desde la web${portalUrl}.`,
     105,
     box3Y + 6.8,
-    { align: "center" }
+    { align: "center", maxWidth: 174 }
   );
 
   // Pie de página

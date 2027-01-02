@@ -524,23 +524,28 @@ export default function LiquidacionConsolidadaModal({
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8.5);
         doc.setTextColor(15, 23, 42);
-        doc.text("DETALLE DE CARGOS, MULTAS, INTERESES Y DESCUENTOS DEL PERÍODO", 14, cursorY);
+        doc.text("DETALLE DE CARGOS Y DESCUENTOS DEL PERÍODO", 14, cursorY);
 
         autoTable(doc, {
           startY: cursorY + 2.5,
           margin: { left: 14, right: 14, bottom: 18 },
-          head: [["UNIDAD / PROPIETARIO", "CONCEPTO / MOTIVO", "IMPORTE ($)"]],
-          body: detalleCargos.map((c) => [
-            `${c.uf} - ${c.pisoDepto} (${c.propietario})`,
-            c.concepto,
-            {
-              content: `${c.monto < 0 ? "- " : "+ "}$ ${formatMoney(Math.abs(c.monto))}`,
-              styles: {
-                fontStyle: "bold",
-                textColor: c.monto < 0 ? [3, 105, 161] : [190, 18, 60],
+          head: [["UNIDAD / PROPIETARIO", "CONCEPTO", "IMPORTE ($)"]],
+          body: detalleCargos.map((c) => {
+            const conceptoMostrar = (c.concepto || "").toUpperCase().includes("MORA")
+              ? "Intereses por mora"
+              : c.concepto;
+            return [
+              `${c.uf} - ${c.pisoDepto} (${c.propietario})`,
+              conceptoMostrar,
+              {
+                content: `${c.monto < 0 ? "- " : "+ "}$ ${formatMoney(Math.abs(c.monto))}`,
+                styles: {
+                  fontStyle: "bold",
+                  textColor: c.monto < 0 ? [3, 105, 161] : [190, 18, 60],
+                },
               },
-            },
-          ]),
+            ];
+          }),
           theme: "grid",
           styles: {
             fontSize: 7.2,
@@ -622,12 +627,13 @@ export default function LiquidacionConsolidadaModal({
       doc.setLineWidth(0.2);
       doc.line(20, payBoxY + 19.5, 192, payBoxY + 19.5);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(7.6);
+      doc.setFontSize(7.4);
       doc.setTextColor(67, 56, 202);
       doc.text(
-        `Portal Web del Consorcio: Pida sus credenciales a la administración para controlar sus expensas desde la web${portalUrl}.`,
+        `Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas desde la web${portalUrl}.`,
         20,
-        payBoxY + 25
+        payBoxY + 25,
+        { maxWidth: 172 }
       );
 
       // Firmas
