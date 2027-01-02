@@ -89,11 +89,16 @@ export async function POST(request: Request) {
     const endDate = new Date(anioNum, mesNum, 0, 23, 59, 59);
     const fechaCierrePeriodoUtc = new Date(Date.UTC(anioNum, mesNum, 0, 12, 0, 0));
 
-    // 3.1 Generar o actualizar automáticamente el gasto ordinario "Impuestos MP" (0,6% sobre cobros aprobados del período)
+    // 3.1 Generar o actualizar automáticamente el gasto ordinario "Impuestos MP" (0,6% sobre cobros aprobados de esta liquidación)
+    // El período de cada pago indica la expensa que cancela, por lo que en la liquidación
+    // del mes M (ej. Diciembre 2026) entran los cobros imputados a M - 1 (ej. Noviembre 2026).
+    const pagoMesActual = mesNum === 1 ? 12 : mesNum - 1;
+    const pagoAnioActual = mesNum === 1 ? anioNum - 1 : anioNum;
+
     const pagosDelPeriodo = await prisma.pagoVecino.findMany({
       where: {
-        periodoMes: mesNum,
-        periodoAnio: anioNum,
+        periodoMes: pagoMesActual,
+        periodoAnio: pagoAnioActual,
         estado: 'aprobado',
       },
     });
@@ -323,8 +328,8 @@ export async function POST(request: Request) {
             unidadId: u.id,
             estado: 'aprobado',
             OR: [
-              { periodoAnio: { lt: anioNum } },
-              { periodoAnio: anioNum, periodoMes: { lte: mesNum } },
+              { periodoAnio: { lt: pagoAnioActual } },
+              { periodoAnio: pagoAnioActual, periodoMes: { lte: pagoMesActual } },
             ],
           },
           _sum: { monto: true },

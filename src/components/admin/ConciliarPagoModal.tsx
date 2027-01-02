@@ -79,6 +79,31 @@ export default function ConciliarPagoModal({
     }
   };
 
+  const seleccionarPagosCombinados = (aprobados: any[], currentExp: ConciliarExpensaData) => {
+    const sumaBruto = Math.round(
+      aprobados.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
+    ) / 100;
+    const sumaRetencion = Math.round(
+      aprobados.reduce((acc, p) => acc + Number(p.retencion_mp ?? (Number(p.monto_bruto || p.monto || 0) * (tasaMpPorc / 100))), 0) * 100
+    ) / 100;
+    const sumaNeto = Math.round((sumaBruto - sumaRetencion) * 100) / 100;
+    const ultimo = aprobados[0];
+    setPagoId("__TODOS__");
+    setPagoReal(ultimo);
+    setMontoAjustado(sumaBruto);
+    setReciboDigital({
+      reciboNumero: `REC-${ultimo.periodo_anio}${String(ultimo.periodo_mes).padStart(2, "0")}-CONS-${aprobados.length}`,
+      fechaEmision: ultimo.fecha_pago || ultimo.created_at || new Date().toISOString(),
+      unidad: `UF ${currentExp.unidades?.numero_uf || currentExp.unidad_id} - ${currentExp.unidades?.piso_depto || ""}`,
+      propietario: currentExp.unidades?.propietario_nombre || "",
+      montoBruto: sumaBruto,
+      comisionMp: sumaRetencion,
+      montoNetoAcreditado: sumaNeto,
+      cantidadPagos: aprobados.length,
+      aliasDestino: "consorciorpena1454",
+    });
+  };
+
   useEffect(() => {
     fetch("/api/configuracion")
       .then((r) => r.json())
@@ -293,9 +318,13 @@ export default function ConciliarPagoModal({
         },
         body: (() => {
           const fmt = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const labelBruto =
+            reciboDigital?.cantidadPagos && reciboDigital.cantidadPagos > 1
+              ? `Monto Bruto Transferido (${reciboDigital.cantidadPagos} pagos consolidados)`
+              : "Monto Bruto Transferido por el Vecino";
           const rows: (string | number)[][] = [
             [`Total Expensa del Período (${nombreMes} ${expensa.periodo_anio})`, `$ ${fmt(totalExpensa)}`],
-            ["Monto Bruto Transferido por el Vecino", `$ ${fmt(montoBruto)}`],
+            [labelBruto, `$ ${fmt(montoBruto)}`],
             [`Deducción Pasarela Mercado Pago (${tasaMpPorc}%)`, `- $ ${fmt(comisionMp)}`],
             ["Monto Neto Acreditado a la Cuenta del Consorcio", `$ ${fmt(montoNeto)}`],
           ];
@@ -398,32 +427,48 @@ export default function ConciliarPagoModal({
             </div>
 
             {/* Selector cuando hay más de un pago en el mismo período */}
-            {pagosLista.length > 1 && (
-              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs space-y-1.5">
-                <label className="block font-semibold text-amber-800 dark:text-amber-300">
-                  Este período tiene {pagosLista.length} pagos registrados. Elegí el recibo a emitir:
-                </label>
-                <select
-                  value={pagoId || ""}
-                  onChange={(e) => {
-                    const elegido = pagosLista.find((p) => String(p.id) === e.target.value);
-                    if (elegido && expensa) seleccionarPago(elegido, expensa);
-                  }}
-                  className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-xs font-mono text-slate-800 dark:text-slate-100 cursor-pointer"
-                >
-                  {pagosLista.map((p) => {
-                    const f = p.fecha_pago
-                      ? p.fecha_pago.split("-").reverse().join("/")
-                      : new Date(p.created_at).toLocaleDateString("es-AR");
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {f} — ${Number(p.monto_bruto || p.monto).toLocaleString("es-AR", { minimumFractionDigits: 2 })} ({p.estado})
+            {pagosLista.length > 1 && (() => {
+              const aprobadosLista = pagosLista.filter((p) => p.estado === "aprobado");
+              const totalCombinado = Math.round(
+                aprobadosLista.reduce((acc, p) => acc + Number(p.monto_bruto || p.monto || 0), 0) * 100
+              ) / 100;
+              return (
+                <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs space-y-1.5">
+                  <label className="block font-semibold text-amber-800 dark:text-amber-300">
+                    Este período tiene {pagosLista.length} pagos registrados. Elegí el recibo a emitir:
+                  </label>
+                  <select
+                    value={pagoId || ""}
+                    onChange={(e) => {
+                      if (!expensa) return;
+                      if (e.target.value === "__TODOS__") {
+                        seleccionarPagosCombinados(aprobadosLista, expensa);
+                      } else {
+                        const elegido = pagosLista.find((p) => String(p.id) === e.target.value);
+                        if (elegido) seleccionarPago(elegido, expensa);
+                      }
+                    }}
+                    className="w-full p-2 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-xs font-mono text-slate-800 dark:text-slate-100 cursor-pointer"
+                  >
+                    {pagosLista.map((p) => {
+                      const f = p.fecha_pago
+                        ? p.fecha_pago.split("-").reverse().join("/")
+                        : new Date(p.created_at).toLocaleDateString("es-AR");
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {f} — ${Number(p.monto_bruto || p.monto).toLocaleString("es-AR", { minimumFractionDigits: 2 })} ({p.estado})
+                        </option>
+                      );
+                    })}
+                    {aprobadosLista.length > 1 && (
+                      <option value="__TODOS__">
+                        ★ Todos los pagos aprobados combinados ({aprobadosLista.length} pagos) — ${totalCombinado.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                       </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
+                    )}
+                  </select>
+                </div>
+              );
+            })()}
 
             {/* Desglose */}
             <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs space-y-2">

@@ -75,9 +75,14 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     })
     .reduce((s, c) => s + Number(c.monto), 0);
 
-  // 5. Obtener pagos del mes
+  // 5. Obtener pagos que ingresan en esta liquidación
+  // El período de cada pago representa la expensa que cancela, por lo que en la liquidación
+  // del mes M (ej. Diciembre 2026) se muestran los cobros imputados a M - 1 (ej. Noviembre 2026).
+  const pagoMesActual = periodoMes === 1 ? 12 : periodoMes - 1;
+  const pagoAnioActual = periodoMes === 1 ? periodoAnio - 1 : periodoAnio;
+
   const pagosMes = await prisma.pagoVecino.findMany({
-    where: { periodoMes, periodoAnio, estado: 'aprobado' },
+    where: { periodoMes: pagoMesActual, periodoAnio: pagoAnioActual, estado: 'aprobado' },
     orderBy: [
       { unidadId: 'asc' },
       { id: 'asc' }
@@ -89,8 +94,8 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
     where: {
       estado: 'aprobado',
       OR: [
-        { periodoAnio: { lt: periodoAnio } },
-        { periodoAnio: periodoAnio, periodoMes: { lt: periodoMes } }
+        { periodoAnio: { lt: pagoAnioActual } },
+        { periodoAnio: pagoAnioActual, periodoMes: { lt: pagoMesActual } }
       ]
     },
     _sum: { monto: true }
@@ -134,8 +139,8 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
         unidadId: unidad.id,
         estado: 'aprobado',
         OR: [
-          { periodoAnio: { lt: periodoAnio } },
-          { periodoAnio: periodoAnio, periodoMes: { lt: periodoMes } }
+          { periodoAnio: { lt: pagoAnioActual } },
+          { periodoAnio: pagoAnioActual, periodoMes: { lt: pagoMesActual } }
         ]
       },
       _sum: { monto: true }

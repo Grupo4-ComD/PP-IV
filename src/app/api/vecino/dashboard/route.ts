@@ -60,22 +60,16 @@ export async function GET(request: Request) {
 
     let expensaRes = null;
     if (ultimaExpensa) {
-      // En liquidación a mes vencido, la expensa del período M se cancela con pagos ingresados
-      // en el período siguiente (M + 1) o posteriores a la emisión.
-      const mesCobro = ultimaExpensa.periodoMes === 12 ? 1 : ultimaExpensa.periodoMes + 1;
-      const anioCobro = ultimaExpensa.periodoMes === 12 ? ultimaExpensa.periodoAnio + 1 : ultimaExpensa.periodoAnio;
-
-      const pagosPosterior = await prisma.pagoVecino.findMany({
+      // El período de cada pago coincide directamente con la expensa que cancela.
+      const pagosExpensa = await prisma.pagoVecino.findMany({
         where: {
           unidadId: unidad.id,
           estado: 'aprobado',
-          OR: [
-            { periodoAnio: { gt: anioCobro } },
-            { periodoAnio: anioCobro, periodoMes: { gte: mesCobro } },
-          ],
+          periodoMes: ultimaExpensa.periodoMes,
+          periodoAnio: ultimaExpensa.periodoAnio,
         },
       });
-      const pagoRegistrado = pagosPosterior.reduce((sum, p) => sum + Number(p.monto), 0);
+      const pagoRegistrado = pagosExpensa.reduce((sum, p) => sum + Number(p.monto), 0);
 
       const totalOriginal = Number(ultimaExpensa.totalPagar);
       const saldoNetoPeriodo =

@@ -203,7 +203,7 @@ SELECT
     ROUND(v.monto * 0.006, 2),
     ROUND(v.monto - ROUND(v.monto * 0.006, 2), 2),
     v.fecha_pago,
-    11,
+    10,
     2026,
     'aprobado'::estado_pago_enum
 FROM public.unidades u
