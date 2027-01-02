@@ -201,7 +201,6 @@ export default function LiquidacionConsolidadaModal({
       const fechaVencStr =
         metaLiquidacion.fechaVencimiento ||
         `15/${String(mSig).padStart(2, "0")}/${aSig}`;
-      const tasaMoraPct = metaLiquidacion.tasaMora ?? 7;
 
       const drawInstitutionalHeader = (subtituloDerecha: string) => {
         // Banda superior institucional
@@ -585,7 +584,7 @@ export default function LiquidacionConsolidadaModal({
 
       // Recuadro destacado de Datos de Pago y Vencimiento
       const payBoxY = cursorY + 7;
-      const payBoxH = portalUrl ? 33.5 : 28.5;
+      const payBoxH = portalUrl ? 31.5 : 26.5;
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(203, 213, 225);
       doc.setLineWidth(0.35);
@@ -610,43 +609,39 @@ export default function LiquidacionConsolidadaModal({
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.5);
       doc.setTextColor(100, 116, 139);
-      doc.text("CUIT Consorcio: 33-71167535-9 • Recordá informar tu comprobante desde el portal.", 20, payBoxY + 16.5);
+      doc.text("CUIT Consorcio: 33-71167535-9", 20, payBoxY + 16);
 
-      // Lado derecho del recuadro: vencimiento y mora
+      // Lado derecho del recuadro: vencimiento
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(190, 18, 60);
-      doc.text(`Vencimiento: ${fechaVencStr}`, 192, payBoxY + 7.5, { align: "right" });
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
-      doc.setTextColor(71, 85, 105);
-      doc.text(`Interés por mora posterior al vencimiento: ${tasaMoraPct}% mensual`, 192, payBoxY + 13.5, { align: "right" });
+      doc.text(`Vencimiento: ${fechaVencStr}`, 192, payBoxY + 11.5, { align: "right" });
 
       // Franja informativa para nuevos usuarios del portal web
       doc.setDrawColor(226, 232, 240);
       doc.setLineWidth(0.2);
-      doc.line(20, payBoxY + 19.5, 192, payBoxY + 19.5);
+      doc.line(20, payBoxY + 18.5, 192, payBoxY + 18.5);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(7.5);
       doc.setTextColor(67, 56, 202);
       doc.text(
-        "Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas desde la web.",
+        "Portal Web del Consorcio: Para acceder, pida sus credenciales a la administración para controlar sus expensas desde la web.",
         20,
-        payBoxY + 24.5,
+        payBoxY + 23.2,
         { maxWidth: 172 }
       );
       if (portalUrl) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7.5);
         doc.setTextColor(71, 85, 105);
-        doc.text("Ingresar en:", 20, payBoxY + 30);
+        doc.text("Ingresar en:", 20, payBoxY + 28.5);
         doc.setFont("helvetica", "bold");
         doc.setTextColor(37, 99, 235);
-        doc.textWithLink(portalUrl, 36.5, payBoxY + 30, { url: portalUrl });
+        doc.textWithLink(portalUrl, 36.5, payBoxY + 28.5, { url: portalUrl });
         const linkW = doc.getTextWidth(portalUrl);
         doc.setDrawColor(37, 99, 235);
         doc.setLineWidth(0.2);
-        doc.line(36.5, payBoxY + 30.8, 36.5 + linkW, payBoxY + 30.8);
+        doc.line(36.5, payBoxY + 29.3, 36.5 + linkW, payBoxY + 29.3);
       }
 
       // Firmas

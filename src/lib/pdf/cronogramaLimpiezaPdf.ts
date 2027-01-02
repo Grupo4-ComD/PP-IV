@@ -210,7 +210,7 @@ export async function exportarCronogramaLimpiezaPdf(
   doc.setFontSize(7.6);
   doc.setTextColor(67, 56, 202);
   doc.text(
-    "Portal Web del Consorcio: Si lo desea, pida sus credenciales a la administración para controlar sus expensas y turnos desde la web.",
+    "Portal Web del Consorcio: Para acceder, pida sus credenciales a la administración para controlar sus expensas y turnos desde la web.",
     105,
     box3Y + 6,
     { align: "center", maxWidth: 174 }
