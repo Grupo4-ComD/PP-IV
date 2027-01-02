@@ -37,10 +37,12 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
 
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
-    // Solo los registros con "AJUSTE" son ajustes contables de caja (no se prorratean).
-    // Los gastos marcados con "_sd" (sin descuento de caja) SÍ se prorratean, pero no restan saldo en caja.
+    // - "AJUSTE": ajuste contable de caja (impacta caja, no se prorratea).
+    // - "[FONDO]": gasto abonado con Fondo de Reserva (descuenta de caja, NO se cobra/prorratea en expensas).
+    // - "_SD": gasto sin descuento de caja (SÍ se prorratea en expensas, no descuenta de caja).
     const esAjusteCaja = con.includes('AJUSTE');
-    if (!esAjusteCaja && Number(gasto.monto) > 0) {
+    const esUsoFondo = con.includes('[FONDO]');
+    if (!esAjusteCaja && !esUsoFondo && Number(gasto.monto) > 0) {
       if (gasto.categoria === CategoriaGasto.ordinario && !con.includes('FONDO') && !con.includes('RESERVA')) {
         totalOrdinarias += Number(gasto.monto);
       } else if (gasto.categoria === CategoriaGasto.extraordinario || gasto.categoria === CategoriaGasto.fondo_comun || con.includes('FONDO') || con.includes('RESERVA')) {
@@ -103,7 +105,8 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
   gastosPrevios.forEach(g => {
     const con = (g.concepto || '').toUpperCase();
     const esAjusteCaja = con.includes('AJUSTE');
-    if (!esAjusteCaja && Number(g.monto) > 0) {
+    const esUsoFondo = con.includes('[FONDO]');
+    if (!esAjusteCaja && !esUsoFondo && Number(g.monto) > 0) {
       totalGastosPreviosProrrateables += Number(g.monto);
     }
     if (g.categoria !== CategoriaGasto.comision_pasarela) {
@@ -237,7 +240,8 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
   gastosMes.forEach(gasto => {
     const con = (gasto.concepto || '').toUpperCase();
     const esAjuste = con.includes('AJUSTE');
-    const seProrratea = !esAjuste && Number(gasto.monto) > 0;
+    const esUsoFondo = con.includes('[FONDO]');
+    const seProrratea = !esAjuste && !esUsoFondo && Number(gasto.monto) > 0;
 
     if (gasto.categoria !== CategoriaGasto.comision_pasarela) {
       if (esAjuste) {
@@ -247,19 +251,29 @@ export async function generarLiquidacionConsolidada({ periodoMes, periodoAnio }:
       }
     }
     
-    const conceptoLimpio = gasto.concepto.replace(/\s*_sd\b/gi, '').trim();
+    const conceptoLimpio = gasto.concepto
+      .replace(/\s*_sd\b/gi, '')
+      .replace(/\s*\[FONDO\]/gi, '')
+      .trim();
 
     const esOrd = gasto.categoria === CategoriaGasto.ordinario && !con.includes('FONDO') && !con.includes('RESERVA');
     const esExt = (gasto.categoria === CategoriaGasto.extraordinario || gasto.categoria === CategoriaGasto.fondo_comun || con.includes('FONDO') || con.includes('RESERVA'));
 
+    let detalleFinal = conceptoLimpio;
+    if (esUsoFondo && Number(gasto.monto) > 0) {
+      detalleFinal = `${conceptoLimpio} — Uso Fondo Reserva (-$ ${Number(gasto.monto).toLocaleString('es-AR', { minimumFractionDigits: 2 })})`;
+    } else if (esAjuste && Number(gasto.monto) > 0) {
+      detalleFinal = `${conceptoLimpio} ($ ${Number(gasto.monto).toLocaleString('es-AR', { minimumFractionDigits: 2 })}) [AJUSTE CONTABLE]`;
+    }
+
     estadoCaja.push({
       tipo: gasto.categoria === CategoriaGasto.comision_pasarela ? "fondo" : (Number(gasto.monto) < 0 ? "ingreso" : "egreso"),
-      detalle: conceptoLimpio + (esAjuste && Number(gasto.monto) > 0 ? ` ($ ${Number(gasto.monto).toLocaleString('es-AR')}) [AJUSTE CONTABLE]` : ''),
+      detalle: detalleFinal,
       ingresos: Number(gasto.monto) < 0 ? Math.abs(Number(gasto.monto)) : null,
       ordinarias: (esOrd && seProrratea) ? Number(gasto.monto) : null,
       extraordinaria: (esExt && seProrratea) ? Number(gasto.monto) : null,
       saldo: gasto.categoria !== CategoriaGasto.comision_pasarela ? Math.round(saldoCajaActual * 100) / 100 : null,
-      nota: null
+      nota: esUsoFondo ? "Abonado con Fondo de Reserva: descuenta de caja, no se cobra en expensas." : null
     });
   });
 

@@ -206,12 +206,15 @@ export async function POST(request: Request) {
     }
 
     // 4. Cálculos del Motor de Prorrateo
-    // Solo se excluyen del prorrateo los ajustes contables de caja ("AJUSTE").
+    // Se excluyen del prorrateo:
+    // - "AJUSTE": ajustes contables de caja
+    // - "[FONDO]": gastos abonados con Fondo de Reserva (descuentan de caja pero NO se cobran a los vecinos)
     // Los gastos con "_SD" (sin descuento de caja) SÍ se prorratean en expensas.
     const gastosProrrateables = gastos.filter(g => {
       const con = (g.concepto || '').toUpperCase();
       const esAjusteCaja = con.includes('AJUSTE');
-      return !esAjusteCaja && Number(g.monto) > 0;
+      const esUsoFondo = con.includes('[FONDO]');
+      return !esAjusteCaja && !esUsoFondo && Number(g.monto) > 0;
     });
 
     const totalGastosOrdinarios = Math.round(
@@ -290,7 +293,7 @@ export async function POST(request: Request) {
     const totalGastosPreviosProrrateables = gastosPrevios
       .filter((g) => {
         const con = (g.concepto || '').toUpperCase();
-        return !con.includes('AJUSTE') && Number(g.monto) > 0;
+        return !con.includes('AJUSTE') && !con.includes('[FONDO]') && Number(g.monto) > 0;
       })
       .reduce((acc, g) => acc + Number(g.monto), 0);
 

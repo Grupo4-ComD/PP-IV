@@ -152,11 +152,13 @@ export default function GenerarExpensasPage() {
   }, [periodoMes, periodoAnio]);
 
   // Cálculos contables de la liquidación
-  // Solo los ajustes de caja ("AJUSTE") se excluyen del prorrateo; los gastos con "_sd" SÍ se prorratean.
+  // Se excluyen del prorrateo los ajustes de caja ("AJUSTE") y los gastos pagados con Fondo de Reserva ("[FONDO]").
+  // Los gastos con "_sd" SÍ se prorratean.
   const gastosProrrateables = gastos.filter(g => {
     const con = (g.concepto || '').toUpperCase();
     const esAjusteCaja = con.includes('AJUSTE');
-    return !esAjusteCaja && Number(g.monto) > 0;
+    const esUsoFondo = con.includes('[FONDO]');
+    return !esAjusteCaja && !esUsoFondo && Number(g.monto) > 0;
   });
 
   const totalGastosOrdinarios = gastosProrrateables

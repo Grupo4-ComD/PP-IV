@@ -112,7 +112,7 @@ export default function RegistrarGastoModal({ isOpen, onClose, onGastoExitoso }:
             <div className="flex flex-col sm:flex-row gap-4 bg-slate-50 dark:bg-slate-950/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/50">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={usaFondo} onChange={(e) => setUsaFondo(e.target.checked)} className="rounded text-rose-600 focus:ring-rose-500" />
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Usar Fondo Reserva</span>
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Usar Fondo Reserva (no se cobra)</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={noRestaCaja} onChange={(e) => setNoRestaCaja(e.target.checked)} className="rounded text-rose-600 focus:ring-rose-500" />

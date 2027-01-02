@@ -101,7 +101,7 @@ export default function LiquidacionConsolidadaModal({
       setPeriodoSeleccionado(periodo);
     }
   }, [periodo]);
-  
+
   // Estados para datos dinámicos
   const [cargandoDatos, setCargandoDatos] = useState(true);
   const [distribucion, setDistribucion] = useState<DistribucionItem[]>(MOCK_DISTRIBUCION);
@@ -122,7 +122,7 @@ export default function LiquidacionConsolidadaModal({
           const [mesStr, anioStr] = periodoSeleccionado.split(" / ");
           const mes = mesStr ? mesStr.trim() : "11";
           const anio = anioStr ? anioStr.trim() : "2026";
-          
+
           const res = await fetch(`/api/liquidaciones/${anio}/${mes}`);
           if (res.ok) {
             const data = await res.json();
@@ -577,8 +577,8 @@ export default function LiquidacionConsolidadaModal({
 
       const portalUrl =
         typeof window !== "undefined" &&
-        window.location?.origin &&
-        !window.location.hostname.includes("localhost")
+          window.location?.origin &&
+          !window.location.hostname.includes("localhost")
           ? window.location.origin
           : "";
 
@@ -687,7 +687,7 @@ export default function LiquidacionConsolidadaModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white dark:bg-slate-900 w-full max-w-5xl rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
-        
+
         {/* Loader Overlay */}
         {cargandoDatos && (
           <div className="absolute inset-0 z-10 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm flex items-center justify-center flex-col gap-3">
@@ -731,22 +731,20 @@ export default function LiquidacionConsolidadaModal({
         <div className="flex border-b border-slate-200 dark:border-slate-800 px-6 bg-slate-50/30 dark:bg-slate-950/20">
           <button
             onClick={() => setTabActiva("caja")}
-            className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-              tabActiva === "caja"
+            className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${tabActiva === "caja"
                 ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+              }`}
           >
             <ArrowUpRight className="w-3.5 h-3.5" />
             <span>1. Estado de Caja (Rendición de Cuentas)</span>
           </button>
           <button
             onClick={() => setTabActiva("distribucion")}
-            className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-              tabActiva === "distribucion"
+            className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${tabActiva === "distribucion"
                 ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+              }`}
           >
             <Receipt className="w-3.5 h-3.5" />
             <span>2. Planilla de Distribución ({distribucion.length} UFs)</span>
@@ -810,11 +808,10 @@ export default function LiquidacionConsolidadaModal({
                     {estadoCajaItems.map((item, idx) => (
                       <tr
                         key={idx}
-                        className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/30 ${
-                          item.tipo === "recupero" || item.tipo === "fondo"
+                        className={`hover:bg-slate-50/50 dark:hover:bg-slate-800/30 ${item.tipo === "recupero" || item.tipo === "fondo"
                             ? "bg-amber-50/30 dark:bg-amber-950/15"
                             : ""
-                        }`}
+                          }`}
                       >
                         <td className="p-2.5">
                           <div className="flex flex-col">
